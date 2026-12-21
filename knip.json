@@ -1,6 +1,18 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/cli.ts"],
-  "project": ["src/**/*.ts", "bin/**/*.mjs"],
-  "ignoreDependencies": ["oxfmt", "oxlint", "oxlint-tsgolint"]
+  "entry": [
+    "src/cli.ts"
+  ],
+  "project": [
+    "src/**/*.ts",
+    "bin/**/*.mjs"
+  ],
+  "ignoreDependencies": [
+    "oxfmt",
+    "oxlint",
+    "oxlint-tsgolint"
+  ],
+  "ignoreBinaries": [
+    "shcallaway-lint"
+  ]
 }

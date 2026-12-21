@@ -95,7 +95,8 @@ jobs:
 
       - name: Not a code repo
         if: steps.clone.outputs.code != 'true'
-        run: echo "::notice::${{ matrix.repo }} has no package.json or Python: nothing to audit"
+        run: |
+          echo "::notice::${{ matrix.repo }} has no package.json or Python code, nothing to audit"
 
       - name: Not adopted yet
         if: steps.clone.outputs.code == 'true' && steps.clone.outputs.adopted != 'true'
