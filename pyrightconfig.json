@@ -1,0 +1,10 @@
+{
+  "typeCheckingMode": "standard",
+  "reportMissingImports": "error",
+  "reportMissingModuleSource": "error",
+  "reportUnusedImport": "error",
+  "reportUnusedVariable": "error",
+  "reportUnnecessaryTypeIgnoreComment": "error",
+  "pythonVersion": "3.11",
+  "include": ["."]
+}

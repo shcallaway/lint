@@ -1,0 +1,22 @@
+# Managed by @shcallaway/lint. Do not edit: `shcallaway-lint verify` compares
+# this file's hash with the package copy.
+target-version = "py311"
+line-length = 88
+output-format = "concise"
+
+[lint]
+select = [
+  "E", "W", "F", "I", "B", "UP", "SIM", "RUF", "PL", "S", "BLE", "TRY", "ANN",
+  "PTH", "C4", "RET", "ARG", "PERF", "N", "A", "EM", "G", "LOG", "DTZ", "FBT",
+  "ASYNC", "T20",
+]
+# E501: the formatter owns line length.
+ignore = ["E501"]
+
+[lint.pycodestyle]
+max-doc-length = 100
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

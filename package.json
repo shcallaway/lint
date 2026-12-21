@@ -1,0 +1,61 @@
+{
+  "name": "@shcallaway/lint",
+  "version": "0.1.0",
+  "description": "Shared lint, format and typecheck config and checker for shcallaway repos",
+  "type": "module",
+  "license": "MIT",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shcallaway/lint.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "bin": {
+    "shcallaway-lint": "./bin/shcallaway-lint.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "tsconfig",
+    "python",
+    "oxlint.json",
+    "oxlint-typed.json",
+    "oxlint-typed-c.json",
+    "oxfmt.json",
+    "ruff.toml",
+    "pyrightconfig.json",
+    "README.md"
+  ],
+  "exports": {
+    "./oxlint.json": "./oxlint.json",
+    "./oxlint-typed.json": "./oxlint-typed.json",
+    "./oxlint-typed-c.json": "./oxlint-typed-c.json",
+    "./oxfmt.json": "./oxfmt.json",
+    "./ruff.toml": "./ruff.toml",
+    "./pyrightconfig.json": "./pyrightconfig.json",
+    "./tsconfig/*": "./tsconfig/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "compile": "tsc -p tsconfig.build.json",
+    "build": "npm run compile && node ./bin/shcallaway-lint.mjs check",
+    "check": "node ./bin/shcallaway-lint.mjs check",
+    "lint": "node ./bin/shcallaway-lint.mjs check",
+    "prepack": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "knip": "6.57.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
