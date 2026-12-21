@@ -50,7 +50,10 @@ Work on a branch, open one PR. Never write unit tests.
      `npm i -D -E https://github.com/shcallaway/lint/releases/download/v<version>/shcallaway-lint-<version>.tgz typescript@<the version this package pins>`
      (or `bun add -d -E ...`). The URL is the pin: `verify` accepts an exact
      version or exactly this URL, never `^` or `~`. Commit the lockfile. `typescript` must be listed only if scripts use `tsc`; if listed
-     it must equal the package's pin.
+     it must equal the package's pin. One exception: a repo that lists a declaration bundler needing the TypeScript 5 API
+     (`tsup`, `rollup-plugin-dts` or `dts-bundle-generator`) may list a different `typescript` devDependency for that bundler only.
+     `verify` then checks that this package's own `tsc` still resolves the pinned version (a nested copy) and prints a
+     `warning:` line naming the exception, which the nightly audit shows.
    - Remove Biome, ESLint, Prettier and their configs, dependencies and
      scripts. `verify` fails if they return.
 3. **Stub configs** (the only config a repo owns):
