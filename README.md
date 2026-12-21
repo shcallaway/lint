@@ -77,7 +77,7 @@ Work on a branch, open one PR. Never write unit tests.
    `ruff format`). Commit formatting separately from fixes so the diff reads.
 6. **Fix the rest by hand** with real fixes: no `void`, `!`, casts or disables
    to launder a finding. A reasoned suppression is only
-   `// oxlint-disable-next-line <one rule> -- <reason, 10+ chars>` or
+   `// oxlint-disable-next-line <rule>[, <rule>...] -- <reason, 10+ chars>` (stacked directive lines do not work: only the line directly above code applies, so list every rule that fires on that line in one directive; each rule counts against the budget) or
    `// @ts-expect-error <reason, 10+ chars>` (Python:
    `# noqa: CODE  # reason`, `# pyright: ignore[rule]  # reason`). Count the
    ones you leave in `lint-budget.json` under `suppressions` as

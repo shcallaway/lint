@@ -50,16 +50,18 @@ function scanJsLine(
     const body = (oxlint[1] ?? "").replace(/\*\/\s*$/, "");
     const [rule = "", ...rest] = body.split(" -- ");
     const reason = rest.join(" -- ").trim();
-    if (!RULE_RE.test(rule.trim()) || reason.length < MIN_REASON) {
+    const rules = rule.split(",").map((r) => r.trim());
+    if (!rules.every((r) => RULE_RE.test(r)) || reason.length < MIN_REASON) {
       return [
         finding(
           "suppression",
           where,
-          `oxlint-disable-next-line needs exactly one rule and "-- <reason>" of at least ${MIN_REASON} characters`,
+          `oxlint-disable-next-line needs one or more comma-separated rules and "-- <reason>" of at least ${MIN_REASON} characters`,
         ),
       ];
     }
-    bump(counts, `oxlint:${rule.trim()}`);
+    // oxlint lets one directive cover several rules; each counts against the budget.
+    for (const r of rules) bump(counts, `oxlint:${r}`);
     return [];
   }
   const expect = TS_EXPECT_RE.exec(line);
