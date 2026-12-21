@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 
-import { oldPin, raisedBudgets } from "./audit.js";
+import { auditAll } from "./audit-all.js";
+import { oldPin, raisedBudgets, workflowPin } from "./audit.js";
 import { check } from "./check/index.js";
 import { fixNode } from "./check/node.js";
 import { fixPython } from "./check/python.js";
@@ -21,10 +22,17 @@ Commands:
   pin       print the @shcallaway/lint version this repo is pinned to
   audit     nightly mode: verify + check with the running (latest) version,
             plus old-pin and raised-budget detection
+  audit-all audit every non-archived repo of --owner (default: shcallaway)
+            from this machine with the local gh login: verify, old pin,
+            raised budget and workflow pin. Exit 0 clean, 1 drifted, 2 the
+            audit itself broke. REQUIRE_ADOPTION=true makes a missing
+            lint-budget.json an error.
 
 Options:
   --cwd <dir>      repository root (default: current directory)
   --since <date>   audit: budget baseline date (default: "30 hours ago")
+  --owner <name>   audit-all: GitHub owner (default: shcallaway)
+  --only <repo>    audit-all: audit just this repo name
   --version        print the package version
 `;
 
@@ -32,10 +40,18 @@ interface Args {
   command: string;
   cwd: string;
   since: string;
+  owner: string;
+  only: string;
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { command: "", cwd: process.cwd(), since: "30 hours ago" };
+  const args: Args = {
+    command: "",
+    cwd: process.cwd(),
+    since: "30 hours ago",
+    owner: "shcallaway",
+    only: "",
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
     if (arg === "--cwd") {
@@ -43,6 +59,12 @@ function parseArgs(argv: string[]): Args {
       i += 1;
     } else if (arg === "--since") {
       args.since = argv[i + 1] ?? args.since;
+      i += 1;
+    } else if (arg === "--owner") {
+      args.owner = argv[i + 1] ?? args.owner;
+      i += 1;
+    } else if (arg === "--only") {
+      args.only = argv[i + 1] ?? args.only;
       i += 1;
     } else if (args.command === "") {
       args.command = arg;
@@ -53,7 +75,11 @@ function parseArgs(argv: string[]): Args {
 
 function runAudit(args: Args): number {
   const repo = openRepo(args.cwd);
-  const problems = [...oldPin(repo), ...raisedBudgets(repo, args.since)];
+  const problems = [
+    ...oldPin(repo),
+    ...raisedBudgets(repo, args.since),
+    ...workflowPin(repo, () => undefined),
+  ];
   printFindings(problems);
   const ok = check(repo, { audit: true });
   return ok && problems.length === 0 ? 0 : 1;
@@ -92,6 +118,13 @@ export function main(argv: string[]): number {
       return runFix(args);
     case "audit":
       return runAudit(args);
+    case "audit-all":
+      return auditAll({
+        owner: args.owner,
+        only: args.only,
+        since: args.since,
+        requireAdoption: process.env["REQUIRE_ADOPTION"] === "true",
+      });
     case "pin":
       process.stdout.write(`${pinnedVersion(openRepo(args.cwd)) ?? "none"}\n`);
       return 0;

@@ -117,7 +117,8 @@ shcallaway-lint check     # verify, oxfmt --check, oxlint --deny-warnings,
 shcallaway-lint verify    # anti-tamper and repo rules only; no installs needed
 shcallaway-lint fix       # safe autofixes
 shcallaway-lint pin       # the package version this repo follows
-shcallaway-lint audit     # nightly mode (see below)
+shcallaway-lint audit     # one repo, nightly mode (see below)
+shcallaway-lint audit-all # every repo of the owner, from the host (see below)
 ```
 
 `check` runs `verify` first and fails on any finding. The typed pass fails when
@@ -143,19 +144,27 @@ every tsconfig and their typed rules never ran.
 
 ## Nightly audit
 
-`.github/workflows/audit.yml` runs at 09:30 UTC. For every non-archived,
-non-fork repo it checks out `main`, installs dependencies from the lockfile,
-and runs `shcallaway-lint audit` with the latest version of this package. The
-run fails (GitHub's failed-run notification is the report) when a repo:
+There is no GitHub Actions audit and no audit token. A Hermes cron on the
+Hermes host runs `shcallaway-lint audit-all` every night, using the host's own
+`gh` login. For every non-archived, non-fork repo it clones `main` (depth 100)
+and reports a repo when any of these drifted from this package:
 
-- fails `verify` or `check`
-- pins an older `@shcallaway/lint` than the latest
-- raised any `lint-budget.json` count in the last 30 hours
-- (once `REQUIRE_ADOPTION` is `"true"`) has no `lint-budget.json`, or had it deleted
+- `verify` fails: a loosened lint, format or tsconfig config, a changed
+  `build`/`check`/`lint` script (the build gate), a suppression count that
+  differs from `lint-budget.json`, tool overrides or patches
+- it pins an older `@shcallaway/lint` than the latest
+- any `lint-budget.json` count went up in the last 30 hours
+- no workflow calls `checks.yml` any more, or its SHA pin is not a full SHA,
+  its `# vX.Y.Z` comment differs from the package pin, or the SHA is not the
+  commit of that tag
+- (once `REQUIRE_ADOPTION=true`) it has no `lint-budget.json`, or it was
+  deleted (a deleted file is always red)
 
-It needs one secret, `AUDIT_TOKEN`: a classic PAT with `repo` and
-`read:packages`. Repos that have not adopted the package yet show as warnings
-until `REQUIRE_ADOPTION` is flipped.
+Exit code: 0 clean, 1 a repo drifted, 2 the audit itself broke (clone or `gh`
+failure). Repos that have not adopted the package are warnings on stderr until
+`REQUIRE_ADOPTION` is flipped. The full `check` (lint, types, knip) is each
+repo's own CI job; the audit only looks for drift. `shcallaway-lint audit` is
+the single-repo version (verify + check + the same drift checks).
 
 ## Releasing
 
