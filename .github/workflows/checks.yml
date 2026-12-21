@@ -1,0 +1,146 @@
+# Reusable checks for shcallaway repos: one job, named `checks`.
+#
+#   jobs:
+#     checks:
+#       uses: shcallaway/lint/.github/workflows/checks.yml@<full-sha> # vX.Y.Z
+#       with: { runtime: bun }          # or node (default)
+#       permissions: { contents: read, packages: read }
+#
+# The job runs `shcallaway-lint check` (verify, oxfmt, oxlint, typed oxlint, tsc,
+# knip, no-unit-tests; or ruff + basedpyright for Python). Node repos install
+# their dependencies from the lockfile and use the pinned @shcallaway/lint;
+# Python-only repos have no package.json: the workflow installs the CLI version
+# named by `lintVersion` in lint-budget.json, and `verify` compares ruff.toml by
+# hash. The repo needs Read access to the @shcallaway/lint package ("Manage
+# Actions access" on the package) so GITHUB_TOKEN can install it.
+name: Checks
+
+on:
+  workflow_call:
+    inputs:
+      runtime:
+        description: "node (npm) or bun"
+        type: string
+        default: node
+      node-version:
+        type: string
+        default: "24"
+      node-version-file:
+        description: "e.g. .node-version (takes precedence over node-version)"
+        type: string
+        default: ""
+      bun-version:
+        type: string
+        default: "1.3.14"
+      python-version:
+        type: string
+        default: "3.13"
+      install:
+        description: "Install command (default: npm ci / bun install --frozen-lockfile)"
+        type: string
+        default: ""
+      github-packages:
+        description: "Configure GitHub Packages auth for @shcallaway"
+        type: boolean
+        default: true
+    secrets:
+      packages-token:
+        description: "Only for repos without Read on the package; defaults to GITHUB_TOKEN"
+        required: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODE_AUTH_TOKEN: ${{ inputs.github-packages && (secrets.packages-token || secrets.GITHUB_TOKEN) || '' }}
+      GH_PACKAGES_TOKEN: ${{ inputs.github-packages && (secrets.packages-token || secrets.GITHUB_TOKEN) || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect repo kind
+        id: kind
+        run: |
+          set -euo pipefail
+          node=false; python=false
+          if [ -f package.json ]; then node=true; fi
+          if [ -f ruff.toml ] || [ -n "$(git ls-files '*.py' | head -n 1)" ]; then python=true; fi
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.runtime == 'bun'
+        with:
+          bun-version: ${{ inputs.bun-version }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+          node-version-file: ${{ inputs.node-version-file }}
+
+      - name: Configure GitHub Packages auth
+        if: inputs.github-packages
+        run: |
+          # Literal ${NODE_AUTH_TOKEN}: npm and bun expand it at install time.
+          {
+            echo '@shcallaway:registry=https://npm.pkg.github.com'
+            echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}'
+          } >> ~/.npmrc
+
+      - name: Install dependencies (frozen lockfile)
+        if: steps.kind.outputs.node == 'true'
+        env:
+          INSTALL: ${{ inputs.install }}
+          RUNTIME: ${{ inputs.runtime }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INSTALL" ]; then eval "$INSTALL"
+          elif [ "$RUNTIME" = bun ]; then bun install --frozen-lockfile
+          else npm ci; fi
+
+      - name: Install the shared lint CLI (no package.json)
+        if: steps.kind.outputs.node != 'true'
+        run: |
+          set -euo pipefail
+          version=$(jq -er .lintVersion lint-budget.json)
+          npm install -g "@shcallaway/lint@$version"
+
+      - name: Locate the shared package
+        id: pkg
+        run: |
+          set -euo pipefail
+          if [ -d node_modules/@shcallaway/lint ]; then
+            echo "dir=$PWD/node_modules/@shcallaway/lint" >> "$GITHUB_OUTPUT"
+            echo "bin=$PWD/node_modules/.bin/shcallaway-lint" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=$(npm root -g)/@shcallaway/lint" >> "$GITHUB_OUTPUT"
+            echo "bin=$(command -v shcallaway-lint)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.kind.outputs.python == 'true'
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Install ruff and basedpyright (pinned by the shared package)
+        if: steps.kind.outputs.python == 'true'
+        env:
+          PKG_DIR: ${{ steps.pkg.outputs.dir }}
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet -r "$PKG_DIR/python/requirements.txt"
+          if [ -f requirements.txt ]; then python -m pip install --quiet -r requirements.txt; fi
+
+      - name: shcallaway-lint check
+        env:
+          LINT_BIN: ${{ steps.pkg.outputs.bin }}
+        run: |
+          set -euo pipefail
+          "$LINT_BIN" check

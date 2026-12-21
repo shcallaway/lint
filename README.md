@@ -1,2 +1,173 @@
-# lint
-Shared lint, format and typecheck config for shcallaway repos
+# @shcallaway/lint
+
+One strict, shared lint, format and typecheck setup for every shcallaway repo,
+shipped as a pinned package plus one reusable CI workflow, and enforced three
+ways: inside each repo's `build` (a red tree never deploys), as the `checks` CI
+job on every push, and by a nightly audit from this repo that agents can't edit
+from inside the repos.
+
+- **TypeScript / JavaScript:** Oxlint (syntax rules), type-aware Oxlint
+  (tier A + B rules by name), Oxfmt, TypeScript 7, knip.
+- **Python:** ruff (lint + format) and basedpyright (`standard`).
+- **Rules about the rules:** every suppression needs a written reason and fits
+  a shrink-only per-repo budget (`lint-budget.json`); no unit tests, ever.
+
+Design and rollout: Obsidian `Projects/Linting/Plan`.
+
+## What is in the package
+
+| File | Purpose |
+|---|---|
+| `oxlint.json` | syntax rules (categories correctness, suspicious, perf at error, plus the named rules); the only place ignore paths live |
+| `oxlint-typed.json` | type-aware rules, tier A (the 15 Sazabi picks) and tier B, chosen by name so an Oxlint upgrade cannot silently add more |
+| `oxlint-typed-c.json` | tier C rules (`no-unsafe-*`, `strict-boolean-expressions`, ...): not blocking, held to per-repo baselines that can only shrink |
+| `oxfmt.json` | Oxfmt options: 2 spaces, 80 columns, double quotes, trailing commas, semicolons, sorted imports |
+| `tsconfig/{node,bun,web}.json` | strict base (`base.json`) plus `types` for Node, Bun or the DOM |
+| `ruff.toml`, `pyrightconfig.json` | Python rules; repos copy `ruff.toml` unchanged (compared by hash) |
+| `python/requirements.txt` | pinned ruff and basedpyright |
+| `shcallaway-lint` | the CLI (`check`, `verify`, `fix`, `pin`, `audit`) |
+| `.github/workflows/checks.yml` | the reusable workflow, one job named `checks` |
+
+Tool versions are exact pins in this package's `package.json` (oxlint,
+oxlint-tsgolint, oxfmt, typescript, knip) and `python/requirements.txt`. Repos
+get them transitively; they never choose their own.
+
+Left out on purpose: `noPropertyAccessFromIndexSignature` (churn, no safety
+gain). Shell and Go: run `shellcheck --severity=warning` on `*.sh`; Go uses
+`gofmt`, `go vet` and golangci-lint `staticcheck` (these have no shared config
+in v1; the repo card wires them into its own CI). Swift: SwiftLint `--strict`
+and warnings as errors in the existing macOS build.
+
+## Adopt it in a repo (recipe for a repo card)
+
+Work on a branch, open one PR. Never write unit tests.
+
+1. **Measure first.** On current `main`, install the package (step 2), then run
+   `npx shcallaway-lint check` and keep the per-step counts (format, syntax,
+   typed A+B, tier C, tsc, knip, ruff, pyright). Post them on the card.
+2. **Install the pinned package** (TypeScript repos):
+   - `.npmrc`: `@shcallaway:registry=https://npm.pkg.github.com`
+   - `npm i -D -E @shcallaway/lint@<version> typescript@<the version this package pins>`
+     (or `bun add -d -E ...`). Versions are exact, no `^` or `~`. Commit the
+     lockfile. `typescript` must be listed only if scripts use `tsc`; if listed
+     it must equal the package's pin.
+   - Remove Biome, ESLint, Prettier and their configs, dependencies and
+     scripts. `verify` fails if they return.
+3. **Stub configs** (the only config a repo owns):
+   - `.oxlintrc.json`: exactly `{"extends": ["./node_modules/@shcallaway/lint/oxlint.json"]}`
+     (use `../` prefixes in nested packages). No local `rules`, `overrides` or
+     `ignorePatterns`.
+   - `tsconfig.json`: `"extends": "@shcallaway/lint/tsconfig/node.json"` (or
+     `bun.json`, `web.json`). Local files may add `include`, `outDir`, `paths`
+     and so on, but not weaken any strict flag.
+   - `lint-budget.json`: `{"version": 1, "suppressions": {}, "typedTierC": {}}`.
+   - `knip.json` only if knip needs `entry`/`project`; `ignore*` options that
+     hide findings are rejected by `verify`.
+4. **Canonical scripts** in `package.json`:
+   ```json
+   "build": "shcallaway-lint check && <the old build command>",
+   "lint": "shcallaway-lint check",
+   "check": "shcallaway-lint check"
+   ```
+   A repo with no build still gets `"build": "shcallaway-lint check"`. Railway
+   and Vercel run `build`, so a red tree never deploys. Remove any `test`
+   script.
+5. **Reformat first, in its own commit** (autofix only):
+   `npx shcallaway-lint fix` (`oxfmt --write`, `oxlint --fix`, `ruff --fix` and
+   `ruff format`). Commit formatting separately from fixes so the diff reads.
+6. **Fix the rest by hand** with real fixes: no `void`, `!`, casts or disables
+   to launder a finding. A reasoned suppression is only
+   `// oxlint-disable-next-line <one rule> -- <reason, 10+ chars>` or
+   `// @ts-expect-error <reason, 10+ chars>` (Python:
+   `# noqa: CODE  # reason`, `# pyright: ignore[rule]  # reason`). Count the
+   ones you leave in `lint-budget.json` under `suppressions` as
+   `oxlint:<rule>`, `ts-expect-error`, `noqa:<CODE>` or `pyright:<rule>`. The
+   number must match exactly: more fails, fewer fails (lower it in the same PR).
+   Never raise a budget; if a rule is wrong, say so in the PR body.
+7. **Tier C baselines:** run `npx shcallaway-lint check`; it prints each tier C
+   rule's count. Put the current numbers under `typedTierC` (rule name without
+   `typescript/`). They may only go down.
+8. **CI:** replace the repo's lint/typecheck workflow with
+   ```yaml
+   jobs:
+     checks:
+       uses: shcallaway/lint/.github/workflows/checks.yml@<full-sha> # vX.Y.Z
+       with: { runtime: bun }   # or node
+       permissions: { contents: read, packages: read }
+   ```
+   The required status context is `checks / checks`. The repo needs Read access
+   to the `@shcallaway/lint` package (package settings, Manage Actions access),
+   or pass `secrets: { packages-token: ... }`.
+9. **Python repos:** copy `ruff.toml` from the package unchanged; optionally a
+   `pyrightconfig.json` with only `include`, `extraPaths`, `stubPath`,
+   `pythonVersion`, `venv*` or `executionEnvironments` (never rule overrides);
+   `pip install -r node_modules/@shcallaway/lint/python/requirements.txt`. A
+   Python-only repo has no `package.json`: set `"lintVersion"` in
+   `lint-budget.json` to the package version, and the workflow installs that CLI.
+10. **Agent rule:** one paragraph in AGENTS.md (added from chat, not by workers):
+    "Lint rules, budgets and tsconfig strictness aren't yours to change. Fix
+    the code. If a rule is wrong, say so in the PR body."
+11. **Verify:** `npm run build` green, `shcallaway-lint check` green, CI green,
+    then a live smoke after merge (app URL, MCP `/health`, CLI `--help`).
+
+## The CLI
+
+```
+shcallaway-lint check     # verify, oxfmt --check, oxlint --deny-warnings,
+                          # typed oxlint, tsc, knip   (Python: ruff, basedpyright)
+shcallaway-lint verify    # anti-tamper and repo rules only; no installs needed
+shcallaway-lint fix       # safe autofixes
+shcallaway-lint pin       # the package version this repo follows
+shcallaway-lint audit     # nightly mode (see below)
+```
+
+`check` runs `verify` first and fails on any finding. The typed pass fails when
+it examined fewer files than the syntax pass, which means some files sit outside
+every tsconfig and their typed rules never ran.
+
+### What `verify` rejects
+
+- a local oxlint config that is not the exact stub (no local rules, overrides or
+  ignore paths), a local oxfmt config that differs from the package, any
+  Biome/ESLint/Prettier config or dependency, knip options that hide findings
+- a tsconfig that does not extend the shared base, or weakens any strict flag
+- `build`, `check` or `lint` scripts that differ from the canonical ones
+- `patchedDependencies`, `patches/` for the tools, `overrides` or `resolutions`
+  of the tools, a non-exact package version, a lockfile or installed version
+  that differs from `package.json`
+- a suppression with no reason, a blanket or file-level disable, `@ts-ignore`,
+  `@ts-nocheck`, `biome-ignore`; a suppression count that differs from
+  `lint-budget.json` in either direction
+- unit-test files, test-runner imports, dependencies, configs and scripts
+- Python: a `ruff.toml` whose hash differs from the package copy, local tool
+  config in `pyproject.toml`, a `pyrightconfig.json` that weakens rules
+
+## Nightly audit
+
+`.github/workflows/audit.yml` runs at 09:30 UTC. For every non-archived,
+non-fork repo it checks out `main`, installs dependencies from the lockfile,
+and runs `shcallaway-lint audit` with the latest version of this package. The
+run fails (GitHub's failed-run notification is the report) when a repo:
+
+- fails `verify` or `check`
+- pins an older `@shcallaway/lint` than the latest
+- raised any `lint-budget.json` count in the last 30 hours
+- (once `REQUIRE_ADOPTION` is `"true"`) has no `lint-budget.json`, or had it deleted
+
+It needs one secret, `AUDIT_TOKEN`: a classic PAT with `repo` and
+`read:packages`. Repos that have not adopted the package yet show as warnings
+until `REQUIRE_ADOPTION` is flipped.
+
+## Releasing
+
+1. Bump `version` in `package.json` (and the pinned tools, if changed); a
+   release that adds a rule ships only once every repo's census is zero or has
+   baselines.
+2. `npm run build` locally, commit, push to `main`.
+3. Tag `vX.Y.Z` matching `package.json` and push the tag: `release.yml` runs the
+   package's own check, publishes to GitHub Packages and cuts a GitHub release.
+4. Open bump PRs across the repos with the new version and the new full SHA of
+   the tagged commit for `checks.yml`.
+
+This repo dogfoods itself: `npm run build` compiles the CLI, then runs its own
+`check`. Its CI job is also called `checks`.

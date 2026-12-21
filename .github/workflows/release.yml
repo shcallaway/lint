@@ -1,0 +1,45 @@
+# Push a tag vX.Y.Z (matching package.json) to publish @shcallaway/lint to
+# GitHub Packages and attach the tarball to a GitHub release. Callers of
+# checks.yml pin the workflow by the full commit SHA of that tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://npm.pkg.github.com
+          scope: "@shcallaway"
+      - run: npm ci
+      - name: Check tag matches package.json
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - name: Compile and run the package's own check
+        run: npm run build
+      - name: Pack the release artifact
+        id: pack
+        run: |
+          asset=$(npm pack --json | jq -er '.[0].filename')
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+      - name: Publish the same tarball to GitHub Packages
+        run: npm publish "./$ASSET"
+        env:
+          ASSET: ${{ steps.pack.outputs.asset }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: GitHub release with the tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ steps.pack.outputs.asset }}
+        run: gh release create "$GITHUB_REF_NAME" "$ASSET" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

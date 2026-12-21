@@ -1,0 +1,155 @@
+# Nightly audit from outside the repos. For every non-archived, non-fork
+# shcallaway code repo it checks out `main`, runs `shcallaway-lint audit` with
+# the latest shared version (verify + check, plus old-pin and raised-budget
+# detection), and fails the run when any repo is red. The failed-run
+# notification is the report: there is no other route or secret.
+#
+# Needs one secret, AUDIT_TOKEN: a classic PAT with `repo` (read private repos)
+# and `read:packages` (install private @shcallaway/* packages).
+#
+# Adoption: while the rollout is in flight, repos without lint-budget.json are
+# listed as warnings. Set REQUIRE_ADOPTION to "true" once every code repo has
+# adopted the package; from then on a missing or deleted lint-budget.json is red.
+name: Nightly audit
+
+on:
+  schedule:
+    - cron: "30 9 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Audit just this repo name (default: all)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  REQUIRE_ADOPTION: "false"
+
+jobs:
+  list:
+    name: list repos
+    runs-on: ubuntu-latest
+    outputs:
+      repos: ${{ steps.list.outputs.repos }}
+    steps:
+      - name: List non-archived, non-fork repos
+        id: list
+        env:
+          GH_TOKEN: ${{ secrets.AUDIT_TOKEN }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::AUDIT_TOKEN secret is not set (classic PAT: repo + read:packages)"
+            exit 1
+          fi
+          repos=$(gh repo list "$GITHUB_REPOSITORY_OWNER" --no-archived --source --limit 500 --json name \
+            --jq '[.[].name | select(startswith("archive-") | not) | select(. != "hermes-state")]')
+          if [ -n "$ONLY" ]; then repos=$(jq -c --arg only "$ONLY" '[.[] | select(. == $only)]' <<<"$repos"); fi
+          echo "repos=$(jq -c . <<<"$repos")" >> "$GITHUB_OUTPUT"
+
+  audit:
+    name: audit ${{ matrix.repo }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        repo: ${{ fromJSON(needs.list.outputs.repos) }}
+    env:
+      GH_TOKEN: ${{ secrets.AUDIT_TOKEN }}
+      NODE_AUTH_TOKEN: ${{ secrets.AUDIT_TOKEN }}
+      GH_PACKAGES_TOKEN: ${{ secrets.AUDIT_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lint
+          persist-credentials: false
+
+      - name: Clone the repo's main
+        id: clone
+        env:
+          REPO: ${{ matrix.repo }}
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 100 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY_OWNER}/${REPO}.git" target
+          cd target
+          code=false
+          if [ -f package.json ] || [ -f ruff.toml ] || [ -n "$(git ls-files '*.py' | head -n 1)" ]; then code=true; fi
+          bun=false
+          if [ -f bun.lock ] || [ -f bun.lockb ]; then bun=true; fi
+          deleted=$(git log -1 --format=%H --diff-filter=D -- lint-budget.json || true)
+          adopted=false
+          if [ -f lint-budget.json ]; then adopted=true; fi
+          {
+            echo "code=$code"
+            echo "bun=$bun"
+            echo "adopted=$adopted"
+            echo "deleted=$([ -n "$deleted" ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Not a code repo
+        if: steps.clone.outputs.code != 'true'
+        run: echo "::notice::${{ matrix.repo }} has no package.json or Python: nothing to audit"
+
+      - name: Not adopted yet
+        if: steps.clone.outputs.code == 'true' && steps.clone.outputs.adopted != 'true'
+        run: |
+          if [ "$REQUIRE_ADOPTION" = true ] || [ "${{ steps.clone.outputs.deleted }}" = true ]; then
+            echo "::error::${{ matrix.repo }} has no lint-budget.json (adoption required or the file was deleted)"
+            exit 1
+          fi
+          echo "::warning::${{ matrix.repo }} has not adopted @shcallaway/lint yet"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.clone.outputs.adopted == 'true' && steps.clone.outputs.bun == 'true'
+        with:
+          bun-version: "1.3.14"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.clone.outputs.adopted == 'true'
+        with:
+          node-version: "24"
+
+      - name: Install the latest lint CLI from this checkout
+        if: steps.clone.outputs.adopted == 'true'
+        working-directory: lint
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run compile
+
+      - name: Install the repo's dependencies (frozen lockfile)
+        if: steps.clone.outputs.adopted == 'true'
+        working-directory: target
+        run: |
+          set -euo pipefail
+          {
+            echo '@shcallaway:registry=https://npm.pkg.github.com'
+            echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}'
+          } >> ~/.npmrc
+          if [ -f package.json ]; then
+            if [ -f bun.lock ]; then bun install --frozen-lockfile; else npm ci; fi
+          fi
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.clone.outputs.adopted == 'true'
+        with:
+          python-version: "3.13"
+
+      - name: Install ruff and basedpyright
+        if: steps.clone.outputs.adopted == 'true'
+        working-directory: target
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet -r "$GITHUB_WORKSPACE/lint/python/requirements.txt"
+          if [ -f requirements.txt ]; then python -m pip install --quiet -r requirements.txt; fi
+
+      - name: shcallaway-lint audit (latest version)
+        if: steps.clone.outputs.adopted == 'true'
+        run: node lint/bin/shcallaway-lint.mjs audit --cwd target
