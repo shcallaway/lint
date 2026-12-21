@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { isRecord, parseJsonc, type JsonObject } from "./json.js";
 import { ignorePatterns } from "./paths.js";
 
@@ -100,7 +101,9 @@ export const SOURCE_RE = /\.[cm]?[jt]sx?$/;
 export const PYTHON_RE = /\.py$/;
 
 export function isPythonRepo(repo: Repo): boolean {
-  return repo.has("ruff.toml") || repo.match(PYTHON_RE).length > 0;
+  return (
+    (!repo.isSelf && repo.has("ruff.toml")) || repo.match(PYTHON_RE).length > 0
+  );
 }
 
 export function isNodeRepo(repo: Repo): boolean {

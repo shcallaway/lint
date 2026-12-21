@@ -1,12 +1,20 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { isRecord, type JsonObject } from "../json.js";
 import { ownVersion, pinnedTools } from "../paths.js";
 import { finding, type Finding, type Repo } from "../repo.js";
 
 const PKG = "@shcallaway/lint";
 const EXACT_RE = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
-const TOOL_NAMES = ["oxlint", "oxfmt", "oxlint-tsgolint", "typescript", "knip", PKG];
+const TOOL_NAMES = [
+  "oxlint",
+  "oxfmt",
+  "oxlint-tsgolint",
+  "typescript",
+  "knip",
+  PKG,
+];
 const BANNED_DEPS = [
   "@biomejs/biome",
   "eslint",
@@ -19,7 +27,7 @@ const BANNED_DEPS = [
 ];
 const SCRIPT_BANNED_RE = /\b(?:biome|eslint|prettier)\b/;
 
-export function canonicalCommand(repo: Repo): string {
+function canonicalCommand(repo: Repo): string {
   return repo.isSelf ? "node ./bin/shcallaway-lint.mjs" : "shcallaway-lint";
 }
 
@@ -48,41 +56,75 @@ function checkScripts(repo: Repo, pkg: JsonObject): Finding[] {
   const check = `${cmd} check`;
   for (const name of ["check", "lint"]) {
     if (scripts[name] !== check) {
-      out.push(finding("scripts", "package.json", `scripts.${name} must be exactly "${check}"`));
+      out.push(
+        finding(
+          "scripts",
+          "package.json",
+          `scripts.${name} must be exactly "${check}"`,
+        ),
+      );
     }
   }
   const build = scripts["build"];
   const buildPrefix = repo.isSelf ? `npm run compile && ${check}` : check;
-  const buildOk = build === buildPrefix || (build?.startsWith(`${buildPrefix} && `) ?? false);
+  const buildOk =
+    build === buildPrefix || (build?.startsWith(`${buildPrefix} && `) ?? false);
   if (!buildOk) {
-    out.push(finding("scripts", "package.json", `scripts.build must be "${buildPrefix}" or start with "${buildPrefix} && " so a red tree never deploys`));
+    out.push(
+      finding(
+        "scripts",
+        "package.json",
+        `scripts.build must be "${buildPrefix}" or start with "${buildPrefix} && " so a red tree never deploys`,
+      ),
+    );
   }
   for (const [name, command] of Object.entries(scripts)) {
     if (SCRIPT_BANNED_RE.test(command)) {
-      out.push(finding("scripts", "package.json", `scripts.${name} runs a replaced tool (biome/eslint/prettier)`));
+      out.push(
+        finding(
+          "scripts",
+          "package.json",
+          `scripts.${name} runs a replaced tool (biome/eslint/prettier)`,
+        ),
+      );
     }
   }
   return out;
 }
 
-function lockedVersion(repo: Repo): { file: string; version: string | undefined } | undefined {
+function lockedVersion(
+  repo: Repo,
+): { file: string; version: string | undefined } | undefined {
   if (repo.has("package-lock.json")) {
     const lock = repo.readJson("package-lock.json");
     const packages = lock?.["packages"];
-    const entry = isRecord(packages) ? packages[`node_modules/${PKG}`] : undefined;
+    const entry = isRecord(packages)
+      ? packages[`node_modules/${PKG}`]
+      : undefined;
     const version = isRecord(entry) ? entry["version"] : undefined;
-    return { file: "package-lock.json", version: typeof version === "string" ? version : undefined };
+    return {
+      file: "package-lock.json",
+      version: typeof version === "string" ? version : undefined,
+    };
   }
   if (repo.has("bun.lock")) {
-    const match = /"@shcallaway\/lint@(\d+\.\d+\.\d+[^"]*)"/.exec(repo.read("bun.lock"));
+    const match = /"@shcallaway\/lint@(\d+\.\d+\.\d+[^"]*)"/.exec(
+      repo.read("bun.lock"),
+    );
     return { file: "bun.lock", version: match?.[1] };
   }
   if (repo.has("pnpm-lock.yaml")) {
-    const match = /@shcallaway\/lint@?:?\s*\n?\s*(?:specifier: [^\n]+\n\s*version: )?(\d+\.\d+\.\d+)/.exec(repo.read("pnpm-lock.yaml"));
+    const match =
+      /@shcallaway\/lint@?:?\s*\n?\s*(?:specifier: [^\n]+\n\s*version: )?(\d+\.\d+\.\d+)/.exec(
+        repo.read("pnpm-lock.yaml"),
+      );
     return { file: "pnpm-lock.yaml", version: match?.[1] };
   }
   if (repo.has("yarn.lock")) {
-    const match = /"?@shcallaway\/lint@[^\n]*\n\s+version "?(\d+\.\d+\.\d+)/.exec(repo.read("yarn.lock"));
+    const match =
+      /"?@shcallaway\/lint@[^\n]*\n\s+version "?(\d+\.\d+\.\d+)/.exec(
+        repo.read("yarn.lock"),
+      );
     return { file: "yarn.lock", version: match?.[1] };
   }
   return undefined;
@@ -99,22 +141,45 @@ function checkOverrides(repo: Repo, pkg: JsonObject): Finding[] {
   for (const [label, map] of maps) {
     if (!isRecord(map)) continue;
     for (const name of TOOL_NAMES.filter((tool) => tool in map)) {
-      out.push(finding("package", "package.json", `${label} must not override ${name}`));
+      out.push(
+        finding(
+          "package",
+          "package.json",
+          `${label} must not override ${name}`,
+        ),
+      );
     }
   }
-  const patched = pkg["patchedDependencies"] ?? (isRecord(pnpm) ? pnpm["patchedDependencies"] : undefined);
+  const patched =
+    pkg["patchedDependencies"] ??
+    (isRecord(pnpm) ? pnpm["patchedDependencies"] : undefined);
   if (isRecord(patched) && Object.keys(patched).length > 0) {
-    out.push(finding("package", "package.json", "patchedDependencies is not allowed (stock tools only)"));
+    out.push(
+      finding(
+        "package",
+        "package.json",
+        "patchedDependencies is not allowed (stock tools only)",
+      ),
+    );
   }
-  if (existsSync(join(repo.root, "patches"))) out.push(...patchFiles(repo.root));
+  if (existsSync(join(repo.root, "patches")))
+    out.push(...patchFiles(repo.root));
   return out;
 }
 
 function patchFiles(root: string): Finding[] {
   const names = readdirSync(join(root, "patches"));
   return names
-    .filter((name) => /oxlint|oxfmt|tsgolint|typescript|knip|shcallaway/.test(name))
-    .map((name) => finding("package", `patches/${name}`, "patching lint tools is not allowed"));
+    .filter((name) =>
+      /oxlint|oxfmt|tsgolint|typescript|knip|shcallaway/.test(name),
+    )
+    .map((name) =>
+      finding(
+        "package",
+        `patches/${name}`,
+        "patching lint tools is not allowed",
+      ),
+    );
 }
 
 function checkPins(repo: Repo, pkg: JsonObject, audit: boolean): Finding[] {
@@ -122,25 +187,51 @@ function checkPins(repo: Repo, pkg: JsonObject, audit: boolean): Finding[] {
   const deps = allDependencies(pkg);
   const wanted = repo.isSelf ? ownVersion() : deps[PKG];
   if (wanted === undefined) {
-    out.push(finding("package", "package.json", `${PKG} must be a devDependency`));
+    out.push(
+      finding("package", "package.json", `${PKG} must be a devDependency`),
+    );
     return out;
   }
   if (!EXACT_RE.test(wanted)) {
-    out.push(finding("package", "package.json", `${PKG} must be pinned to an exact version, got "${wanted}"`));
+    out.push(
+      finding(
+        "package",
+        "package.json",
+        `${PKG} must be pinned to an exact version, got "${wanted}"`,
+      ),
+    );
   }
   const pinned = pinnedTools();
   for (const [tool, version] of Object.entries(pinned)) {
     const declared = deps[tool];
     if (declared !== undefined && declared !== version) {
-      out.push(finding("package", "package.json", `${tool} is "${declared}" but the shared package pins ${version}; remove the dependency`));
+      out.push(
+        finding(
+          "package",
+          "package.json",
+          `${tool} is "${declared}" but the shared package pins ${version}; remove the dependency`,
+        ),
+      );
     }
   }
   if (repo.isSelf) return out;
   const locked = lockedVersion(repo);
   if (locked === undefined) {
-    out.push(finding("package", "package.json", "no lockfile found (package-lock.json, bun.lock, pnpm-lock.yaml or yarn.lock)"));
+    out.push(
+      finding(
+        "package",
+        "package.json",
+        "no lockfile found (package-lock.json, bun.lock, pnpm-lock.yaml or yarn.lock)",
+      ),
+    );
   } else if (locked.version !== wanted) {
-    out.push(finding("package", locked.file, `${PKG} is ${locked.version ?? "missing"} in the lockfile but ${wanted} in package.json`));
+    out.push(
+      finding(
+        "package",
+        locked.file,
+        `${PKG} is ${locked.version ?? "missing"} in the lockfile but ${wanted} in package.json`,
+      ),
+    );
   }
   if (!audit) out.push(...checkInstalled(repo, wanted));
   return out;
@@ -156,11 +247,23 @@ function checkInstalled(repo: Repo, wanted: string): Finding[] {
   const out: Finding[] = [];
   const own = installedVersion(repo, PKG);
   if (own !== undefined && own !== wanted) {
-    out.push(finding("package", `node_modules/${PKG}`, `installed ${own} differs from the pinned ${wanted}; run a frozen install`));
+    out.push(
+      finding(
+        "package",
+        `node_modules/${PKG}`,
+        `installed ${own} differs from the pinned ${wanted}; run a frozen install`,
+      ),
+    );
   }
   const running = ownVersion();
   if (own === undefined && wanted !== running) {
-    out.push(finding("package", "package.json", `running ${running} but the repo pins ${wanted}`));
+    out.push(
+      finding(
+        "package",
+        "package.json",
+        `running ${running} but the repo pins ${wanted}`,
+      ),
+    );
   }
   return out;
 }
@@ -168,10 +271,20 @@ function checkInstalled(repo: Repo, wanted: string): Finding[] {
 export function verifyPackage(repo: Repo, audit: boolean): Finding[] {
   const pkg = repo.readJson("package.json");
   if (pkg === undefined) return [];
-  const out = [...checkScripts(repo, pkg), ...checkPins(repo, pkg, audit), ...checkOverrides(repo, pkg)];
+  const out = [
+    ...checkScripts(repo, pkg),
+    ...checkPins(repo, pkg, audit),
+    ...checkOverrides(repo, pkg),
+  ];
   const deps = allDependencies(pkg);
   for (const name of BANNED_DEPS.filter((dep) => dep in deps)) {
-    out.push(finding("package", "package.json", `${name} is replaced by Oxlint/Oxfmt; remove it`));
+    out.push(
+      finding(
+        "package",
+        "package.json",
+        `${name} is replaced by Oxlint/Oxfmt; remove it`,
+      ),
+    );
   }
   return out;
 }

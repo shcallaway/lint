@@ -44,7 +44,7 @@ function skipComment(text: string, scan: Scan): boolean {
 }
 
 /** Strips comments and trailing commas so JSONC parses as plain JSON. */
-export function stripJsonc(text: string): string {
+function stripJsonc(text: string): string {
   const scan: Scan = { out: "", index: 0 };
   while (scan.index < text.length) {
     const ch = text.charAt(scan.index);

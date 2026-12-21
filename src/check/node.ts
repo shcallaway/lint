@@ -1,4 +1,5 @@
 import { dirname, posix } from "node:path";
+
 import { echo, run, runNode } from "../exec.js";
 import { asStringArray } from "../json.js";
 import { packagePath, resolveBin } from "../paths.js";
@@ -11,7 +12,7 @@ const FORMAT_GLOBS = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"].map(
   (ext) => `**/*.${ext}`,
 );
 
-export function oxfmtArgs(mode: "--check" | "--write"): string[] {
+function oxfmtArgs(mode: "--check" | "--write"): string[] {
   return [
     mode,
     "-c",
@@ -43,8 +44,16 @@ function entryTsconfigs(repo: Repo): string[] {
 
 function syntaxLint(repo: Repo): { outcome: StepOutcome; files: number } {
   begin("oxlint (syntax rules, --deny-warnings)");
-  const args = ["-c", oxlintConfig(repo), "--deny-warnings", ...ignoreArgs(), "."];
-  const result = runNode(resolveBin("oxlint", "oxlint"), args, { cwd: repo.root });
+  const args = [
+    "-c",
+    oxlintConfig(repo),
+    "--deny-warnings",
+    ...ignoreArgs(),
+    ".",
+  ];
+  const result = runNode(resolveBin("oxlint", "oxlint"), args, {
+    cwd: repo.root,
+  });
   echo(result);
   const match = /on (\d+) files?/.exec(result.stdout);
   const files = match?.[1] === undefined ? 0 : Number(match[1]);
@@ -64,24 +73,39 @@ export function checkNode(repo: Repo): StepOutcome[] {
   const outcomes: StepOutcome[] = [];
   outcomes.push(
     plainStep("oxfmt --check", () =>
-      runNode(resolveBin("oxfmt", "oxfmt"), oxfmtArgs("--check"), { cwd: repo.root }),
+      runNode(resolveBin("oxfmt", "oxfmt"), oxfmtArgs("--check"), {
+        cwd: repo.root,
+      }),
     ),
   );
   const syntax = syntaxLint(repo);
   outcomes.push(syntax.outcome);
   const hasTs = repo.match(SOURCE_RE).length > 0;
-  if (hasTs && tsconfigFiles(repo).length > 0) outcomes.push(...typedSteps(repo, syntax.files));
+  if (hasTs && tsconfigFiles(repo).length > 0)
+    outcomes.push(...typedSteps(repo, syntax.files));
   outcomes.push(...tscSteps(repo));
   outcomes.push(
-    plainStep("knip", () => runNode(resolveBin("knip", "knip"), ["--no-progress"], { cwd: repo.root })),
+    plainStep("knip", () =>
+      runNode(resolveBin("knip", "knip"), ["--no-progress"], {
+        cwd: repo.root,
+      }),
+    ),
   );
   return outcomes;
 }
 
 export function fixNode(repo: Repo): number {
-  const fmt = run(process.execPath, [resolveBin("oxfmt", "oxfmt"), ...oxfmtArgs("--write")], { cwd: repo.root });
+  const fmt = run(
+    process.execPath,
+    [resolveBin("oxfmt", "oxfmt"), ...oxfmtArgs("--write")],
+    { cwd: repo.root },
+  );
   echo(fmt);
-  const lint = runNode(resolveBin("oxlint", "oxlint"), ["-c", oxlintConfig(repo), "--fix", ...ignoreArgs(), "."], { cwd: repo.root });
+  const lint = runNode(
+    resolveBin("oxlint", "oxlint"),
+    ["-c", oxlintConfig(repo), "--fix", ...ignoreArgs(), "."],
+    { cwd: repo.root },
+  );
   echo(lint);
   return Math.max(fmt.status, lint.status);
 }

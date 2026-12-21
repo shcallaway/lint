@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+
 import { oldPin, raisedBudgets } from "./audit.js";
 import { check } from "./check/index.js";
 import { fixNode } from "./check/node.js";
@@ -6,8 +7,8 @@ import { fixPython } from "./check/python.js";
 import { ownVersion } from "./paths.js";
 import { isNodeRepo, isPythonRepo, openRepo } from "./repo.js";
 import { printFindings } from "./report.js";
-import { pinnedVersion } from "./verify/package.js";
 import { verify } from "./verify/index.js";
+import { pinnedVersion } from "./verify/package.js";
 
 const USAGE = `shcallaway-lint ${ownVersion()}
 
@@ -68,7 +69,11 @@ function runFix(args: Args): number {
 function runVerify(args: Args): number {
   const { findings } = verify(openRepo(args.cwd), { audit: false });
   printFindings(findings);
-  process.stdout.write(findings.length === 0 ? "verify: ok\n" : `verify: ${findings.length} problem(s)\n`);
+  process.stdout.write(
+    findings.length === 0
+      ? "verify: ok\n"
+      : `verify: ${findings.length} problem(s)\n`,
+  );
   return findings.length === 0 ? 0 : 1;
 }
 

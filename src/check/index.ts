@@ -1,9 +1,9 @@
 import { isNodeRepo, isPythonRepo, type Repo } from "../repo.js";
-import { verify } from "../verify/index.js";
-import { report, type StepOutcome, begin } from "./steps.js";
 import { printFindings } from "../report.js";
+import { verify } from "../verify/index.js";
 import { checkNode } from "./node.js";
 import { checkPython } from "./python.js";
+import { report, type StepOutcome, begin } from "./steps.js";
 
 export interface CheckOptions {
   audit: boolean;

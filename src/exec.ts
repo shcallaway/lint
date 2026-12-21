@@ -23,7 +23,7 @@ export function run(
     env: { ...process.env, ...options.env },
   });
   if (result.error) {
-    return { status: 127, stdout: "", stderr: String(result.error.message) };
+    return { status: 127, stdout: "", stderr: result.error.message };
   }
   return {
     status: result.status ?? 1,

@@ -1,20 +1,31 @@
 import { readFileSync } from "node:fs";
 import { dirname, posix } from "node:path";
-import { asStringArray, isRecord, parseJsonc, type JsonObject } from "../json.js";
+
+import {
+  asStringArray,
+  isRecord,
+  parseJsonc,
+  type JsonObject,
+} from "../json.js";
 import { packagePath } from "../paths.js";
 import { finding, isNodeRepo, type Finding, type Repo } from "../repo.js";
 
 const TSCONFIG_RE = /(?:^|\/)tsconfig(?:\.[\w.-]+)?\.json$/;
-const SHARED_EXTENDS_RE = /(?:^|\/)@shcallaway\/lint\/tsconfig\/(?:node|bun|web)\.json$/;
+const SHARED_EXTENDS_RE =
+  /(?:^|\/)@shcallaway\/lint\/tsconfig\/(?:node|bun|web)\.json$/;
 const SELF_BASE_RE = /(?:^|\/)tsconfig\/(?:node|bun|web|base)\.json$/;
 const LOOSE_KEYS = new Set(["skipLibCheck", "resolveJsonModule"]);
 
 export function tsconfigFiles(repo: Repo): string[] {
-  return repo.match(TSCONFIG_RE).filter((rel) => !(repo.isSelf && rel.startsWith("tsconfig/")));
+  return repo
+    .match(TSCONFIG_RE)
+    .filter((rel) => !(repo.isSelf && rel.startsWith("tsconfig/")));
 }
 
 function baseOptions(): JsonObject {
-  const parsed: unknown = parseJsonc(readFileSync(packagePath("tsconfig", "base.json"), "utf8"));
+  const parsed: unknown = parseJsonc(
+    readFileSync(packagePath("tsconfig", "base.json"), "utf8"),
+  );
   const options = isRecord(parsed) ? parsed["compilerOptions"] : undefined;
   return isRecord(options) ? options : {};
 }
@@ -40,9 +51,13 @@ function mergeChain(repo: Repo, rel: string, seen: Set<string>): Chain {
     return chain;
   }
   const rawExtends = config["extends"];
-  const specs = typeof rawExtends === "string" ? [rawExtends] : asStringArray(rawExtends);
+  const specs =
+    typeof rawExtends === "string" ? [rawExtends] : asStringArray(rawExtends);
   for (const spec of specs) {
-    if (SHARED_EXTENDS_RE.test(spec) || (repo.isSelf && SELF_BASE_RE.test(spec))) {
+    if (
+      SHARED_EXTENDS_RE.test(spec) ||
+      (repo.isSelf && SELF_BASE_RE.test(spec))
+    ) {
       chain.reachesBase = true;
       Object.assign(chain.options, baseOptions());
     } else if (spec.startsWith(".")) {
@@ -63,7 +78,8 @@ function weakenedKeys(effective: JsonObject): string[] {
   for (const [key, wanted] of Object.entries(base)) {
     if (LOOSE_KEYS.has(key)) continue;
     const isFlag = typeof wanted === "boolean";
-    if ((isFlag || key === "moduleDetection") && effective[key] !== wanted) weak.push(key);
+    if ((isFlag || key === "moduleDetection") && effective[key] !== wanted)
+      weak.push(key);
   }
   return weak;
 }
@@ -71,19 +87,43 @@ function weakenedKeys(effective: JsonObject): string[] {
 export function verifyTsconfigs(repo: Repo): Finding[] {
   const out: Finding[] = [];
   const files = tsconfigFiles(repo);
-  if (isNodeRepo(repo) && files.length === 0 && repo.match(/\.[cm]?tsx?$/).length > 0) {
-    out.push(finding("tsconfig", "tsconfig.json", "TypeScript sources without a tsconfig.json extending the shared base"));
+  if (
+    isNodeRepo(repo) &&
+    files.length === 0 &&
+    repo.match(/\.[cm]?tsx?$/).length > 0
+  ) {
+    out.push(
+      finding(
+        "tsconfig",
+        "tsconfig.json",
+        "TypeScript sources without a tsconfig.json extending the shared base",
+      ),
+    );
   }
   for (const rel of files) {
     const chain = mergeChain(repo, rel, new Set());
     if (!chain.reachesBase) {
-      out.push(finding("tsconfig", rel, 'must extend "@shcallaway/lint/tsconfig/{node,bun,web}.json" (directly or through a local tsconfig)'));
+      out.push(
+        finding(
+          "tsconfig",
+          rel,
+          'must extend "@shcallaway/lint/tsconfig/{node,bun,web}.json" (directly or through a local tsconfig)',
+        ),
+      );
       continue;
     }
     for (const key of weakenedKeys(chain.options)) {
-      out.push(finding("tsconfig", rel, `compilerOptions.${key} is weaker than the shared base`));
+      out.push(
+        finding(
+          "tsconfig",
+          rel,
+          `compilerOptions.${key} is weaker than the shared base`,
+        ),
+      );
     }
-    out.push(...chain.problems.map((problem) => finding("tsconfig", rel, problem)));
+    out.push(
+      ...chain.problems.map((problem) => finding("tsconfig", rel, problem)),
+    );
   }
   return out;
 }

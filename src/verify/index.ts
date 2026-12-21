@@ -1,5 +1,11 @@
 import { ownVersion } from "../paths.js";
-import { finding, isNodeRepo, isPythonRepo, type Finding, type Repo } from "../repo.js";
+import {
+  finding,
+  isNodeRepo,
+  isPythonRepo,
+  type Finding,
+  type Repo,
+} from "../repo.js";
 import { compareBudget, readBudget, type Budget } from "./budget.js";
 import { verifyConfigs } from "./configs.js";
 import { verifyPackage } from "./package.js";
@@ -16,15 +22,30 @@ export interface VerifyOptions {
 function checkPythonPin(repo: Repo, budget: Budget): Finding[] {
   if (isNodeRepo(repo) || !isPythonRepo(repo)) return [];
   if (budget.lintVersion === undefined) {
-    return [finding("budget", "lint-budget.json", "Python-only repos must set lintVersion to the shared package version they follow")];
+    return [
+      finding(
+        "budget",
+        "lint-budget.json",
+        "Python-only repos must set lintVersion to the shared package version they follow",
+      ),
+    ];
   }
   if (budget.lintVersion !== ownVersion()) {
-    return [finding("budget", "lint-budget.json", `lintVersion ${budget.lintVersion} differs from the running ${ownVersion()}`)];
+    return [
+      finding(
+        "budget",
+        "lint-budget.json",
+        `lintVersion ${budget.lintVersion} differs from the running ${ownVersion()}`,
+      ),
+    ];
   }
   return [];
 }
 
-export function verify(repo: Repo, options: VerifyOptions): { findings: Finding[]; budget: Budget } {
+export function verify(
+  repo: Repo,
+  options: VerifyOptions,
+): { findings: Finding[]; budget: Budget } {
   const { budget, problems } = readBudget(repo);
   const scan = scanSuppressions(repo);
   const findings = [

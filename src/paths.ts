@@ -1,17 +1,28 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { asStringArray, isRecord, parseJsonc } from "./json.js";
 
-export const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const requireFromPackage = createRequire(join(packageRoot, "package.json"));
+const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** Finds an installed dependency by walking up node_modules from this package (handles hoisting). */
+function findPackageDir(name: string): string | undefined {
+  let dir = packageRoot;
+  for (;;) {
+    const candidate = join(dir, "node_modules", name);
+    if (existsSync(join(candidate, "package.json"))) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
 
 export function packagePath(...parts: string[]): string {
   return join(packageRoot, ...parts);
 }
 
-export function readPackageJson(): Record<string, unknown> {
+function readPackageJson(): Record<string, unknown> {
   const parsed: unknown = parseJsonc(
     readFileSync(packagePath("package.json"), "utf8"),
   );
@@ -36,10 +47,13 @@ export function pinnedTools(): Record<string, string> {
 
 /** Absolute path of a bin script from a dependency of this package. */
 export function resolveBin(dependency: string, bin: string): string {
-  const manifestPath = requireFromPackage.resolve(`${dependency}/package.json`);
-  const manifest: unknown = parseJsonc(readFileSync(manifestPath, "utf8"));
+  const dir = findPackageDir(dependency);
+  if (dir === undefined) throw new Error(`${dependency} is not installed`);
+  const manifest: unknown = parseJsonc(
+    readFileSync(join(dir, "package.json"), "utf8"),
+  );
   const field = isRecord(manifest) ? manifest["bin"] : undefined;
-  return join(dirname(manifestPath), binEntry(field, bin));
+  return join(dir, binEntry(field, bin));
 }
 
 function binEntry(field: unknown, bin: string): string {
@@ -52,13 +66,8 @@ function binEntry(field: unknown, bin: string): string {
 export function resolveTsgolint(): string | undefined {
   const platform = process.platform === "win32" ? "win32" : process.platform;
   const file = process.platform === "win32" ? "tsgolint.exe" : "tsgolint";
-  try {
-    return requireFromPackage.resolve(
-      `@oxlint-tsgolint/${platform}-${process.arch}/${file}`,
-    );
-  } catch {
-    return undefined;
-  }
+  const dir = findPackageDir(`@oxlint-tsgolint/${platform}-${process.arch}`);
+  return dir === undefined ? undefined : join(dir, file);
 }
 
 export function ignorePatterns(): string[] {

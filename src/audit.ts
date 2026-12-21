@@ -27,8 +27,11 @@ function gitShow(repo: Repo, rev: string): string | undefined {
 }
 
 function baselineRevision(repo: Repo, since: string): string | undefined {
-  const before = run("git", ["rev-list", "-1", `--before=${since}`, "HEAD"], { cwd: repo.root });
-  if (before.status === 0 && before.stdout.trim() !== "") return before.stdout.trim();
+  const before = run("git", ["rev-list", "-1", `--before=${since}`, "HEAD"], {
+    cwd: repo.root,
+  });
+  if (before.status === 0 && before.stdout.trim() !== "")
+    return before.stdout.trim();
   const all = run("git", ["rev-list", "HEAD"], { cwd: repo.root });
   const revs = all.stdout.trim().split("\n");
   return revs.length > 1 ? revs.at(-1) : undefined;
@@ -44,7 +47,13 @@ export function raisedBudgets(repo: Repo, since: string): Finding[] {
   for (const [key, now] of after) {
     const was = before.get(key) ?? 0;
     if (now > was) {
-      out.push(finding("audit", BUDGET, `${key} was raised from ${was} to ${now} since ${since}`));
+      out.push(
+        finding(
+          "audit",
+          BUDGET,
+          `${key} was raised from ${was} to ${now} since ${since}`,
+        ),
+      );
     }
   }
   return out;
@@ -54,5 +63,11 @@ export function oldPin(repo: Repo): Finding[] {
   const pinned = pinnedVersion(repo);
   const latest = ownVersion();
   if (pinned === latest) return [];
-  return [finding("audit", "package.json", `pins @shcallaway/lint ${pinned ?? "nothing"} but the latest is ${latest}`)];
+  return [
+    finding(
+      "audit",
+      "package.json",
+      `pins @shcallaway/lint ${pinned ?? "nothing"} but the latest is ${latest}`,
+    ),
+  ];
 }
