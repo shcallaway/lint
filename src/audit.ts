@@ -60,6 +60,7 @@ export function raisedBudgets(repo: Repo, since: string): Finding[] {
 }
 
 export function oldPin(repo: Repo): Finding[] {
+  if (repo.isSelf) return [];
   const pinned = pinnedVersion(repo);
   const latest = ownVersion();
   if (pinned === latest) return [];
@@ -70,4 +71,79 @@ export function oldPin(repo: Repo): Finding[] {
       `pins @shcallaway/lint ${pinned ?? "nothing"} but the latest is ${latest}`,
     ),
   ];
+}
+
+const WORKFLOW_DIR_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/;
+const CHECKS_USES_RE =
+  /uses:\s*shcallaway\/lint\/\.github\/workflows\/checks\.yml@(\S+)(?:[ \t]+#[ \t]*v?(\S+))?/g;
+const FULL_SHA_RE = /^[0-9a-f]{40}$/;
+
+/**
+ * The repo's CI must still call the shared checks workflow, pinned to a full
+ * commit SHA whose version comment matches the package pin (and, when the tag
+ * can be resolved, the SHA that tag points at).
+ */
+export function workflowPin(
+  repo: Repo,
+  tagSha: (version: string) => string | undefined,
+): Finding[] {
+  if (repo.isSelf) return [];
+  const calls: { file: string; ref: string; version: string | undefined }[] =
+    [];
+  for (const file of repo.match(WORKFLOW_DIR_RE)) {
+    for (const match of repo.read(file).matchAll(CHECKS_USES_RE)) {
+      calls.push({ file, ref: match[1] ?? "", version: match[2] });
+    }
+  }
+  if (calls.length === 0) {
+    return [
+      finding(
+        "audit",
+        ".github/workflows",
+        "no workflow calls shcallaway/lint checks.yml (the build gate was removed)",
+      ),
+    ];
+  }
+  const pinned = pinnedVersion(repo);
+  const out: Finding[] = [];
+  for (const call of calls) {
+    if (!FULL_SHA_RE.test(call.ref)) {
+      out.push(
+        finding(
+          "audit",
+          call.file,
+          `checks.yml must be pinned to a full commit SHA, not ${call.ref}`,
+        ),
+      );
+    } else if (call.version === undefined) {
+      out.push(
+        finding(
+          "audit",
+          call.file,
+          "checks.yml pin has no # vX.Y.Z version comment",
+        ),
+      );
+    } else {
+      if (pinned !== undefined && call.version !== pinned) {
+        out.push(
+          finding(
+            "audit",
+            call.file,
+            `checks.yml is pinned at v${call.version} but the package pins ${pinned}`,
+          ),
+        );
+      }
+      const expected = tagSha(call.version);
+      if (expected !== undefined && expected !== call.ref) {
+        out.push(
+          finding(
+            "audit",
+            call.file,
+            `checks.yml SHA ${call.ref} is not the commit of tag v${call.version} (${expected})`,
+          ),
+        );
+      }
+    }
+  }
+  return out;
 }
