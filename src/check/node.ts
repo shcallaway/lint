@@ -2,7 +2,7 @@ import { dirname, posix } from "node:path";
 
 import { echo, run, runNode } from "../exec.js";
 import { asStringArray } from "../json.js";
-import { packagePath, resolveBin } from "../paths.js";
+import { ignorePatterns, packagePath, resolveBin } from "../paths.js";
 import { SOURCE_RE, type Repo } from "../repo.js";
 import { tsconfigFiles } from "../verify/tsconfig.js";
 import { begin, plainStep, report, type StepOutcome } from "./steps.js";
@@ -20,6 +20,9 @@ function oxfmtArgs(mode: "--check" | "--write"): string[] {
     "--disable-nested-config",
     "--no-error-on-unmatched-pattern",
     ...FORMAT_GLOBS,
+    // ignorePatterns in the shared oxfmt.json resolve against node_modules,
+    // not the repo, so pass the same paths as exclusion globs.
+    ...ignorePatterns().map((pattern) => `!${pattern}`),
   ];
 }
 
