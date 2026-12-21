@@ -40,8 +40,9 @@ on:
         type: string
         default: ""
 
-permissions:
-  contents: read
+# No top-level `permissions`: the job gets exactly what the caller grants (a called
+# workflow can only narrow it, so `contents: read` here would also strip the caller's
+# `packages: read` and break private @shcallaway/* installs).
 
 jobs:
   checks:
