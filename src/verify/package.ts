@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { isRecord, type JsonObject } from "../json.js";
-import { ownVersion, pinnedTools } from "../paths.js";
+import { ownVersion, pinnedTools, resolvedVersion } from "../paths.js";
 import { finding, type Finding, type Repo } from "../repo.js";
 
 const PKG = "@shcallaway/lint";
@@ -33,6 +33,13 @@ const BANNED_DEPS = [
   "eslint-config-prettier",
   "eslint-plugin-prettier",
 ];
+/** Declaration bundlers that need the TypeScript 5 JS API (TS 7 has none). */
+const DECLARATION_BUNDLERS = [
+  "tsup",
+  "rollup-plugin-dts",
+  "dts-bundle-generator",
+];
+
 const SCRIPT_BANNED_RE = /\b(?:biome|eslint|prettier)\b/;
 
 function canonicalCommand(repo: Repo): string {
@@ -191,6 +198,38 @@ function patchFiles(root: string): Finding[] {
     );
 }
 
+/**
+ * A repo that lists a declaration bundler needing the TypeScript 5 API may list
+ * its own typescript for it, provided tsc here still resolves the pinned copy.
+ * Returns the findings for that case, or undefined when the exception is not in play.
+ */
+function typescriptException(
+  repo: Repo,
+  deps: Record<string, string>,
+  tool: string,
+  version: string,
+): Finding[] | undefined {
+  const declared = deps[tool];
+  if (tool !== "typescript" || declared === undefined || declared === version)
+    return undefined;
+  const bundler = DECLARATION_BUNDLERS.find((name) => name in deps);
+  if (bundler === undefined || repo.isSelf) return undefined;
+  const resolved = resolvedVersion("typescript");
+  if (resolved === version) {
+    process.stderr.write(
+      `warning: ${repo.root} lists typescript ${declared} for ${bundler} (exception to the ${version} pin); tsc runs the nested ${version}\n`,
+    );
+    return [];
+  }
+  return [
+    finding(
+      "package",
+      "package.json",
+      `typescript is "${declared}" next to ${bundler}, but tsc would run ${resolved ?? "none"} instead of the pinned ${version}; the shared package must resolve its own nested typescript`,
+    ),
+  ];
+}
+
 function checkPins(repo: Repo, pkg: JsonObject, audit: boolean): Finding[] {
   const out: Finding[] = [];
   const deps = allDependencies(pkg);
@@ -215,6 +254,11 @@ function checkPins(repo: Repo, pkg: JsonObject, audit: boolean): Finding[] {
   const pinned = pinnedTools();
   for (const [tool, version] of Object.entries(pinned)) {
     const declared = deps[tool];
+    const exception = typescriptException(repo, deps, tool, version);
+    if (exception !== undefined) {
+      out.push(...exception);
+      continue;
+    }
     if (declared !== undefined && declared !== version) {
       out.push(
         finding(

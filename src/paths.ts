@@ -62,6 +62,17 @@ function binEntry(field: unknown, bin: string): string {
   return typeof named === "string" ? named : bin;
 }
 
+/** The version of a dependency as this package resolves it (not the repo's own copy). */
+export function resolvedVersion(dependency: string): string | undefined {
+  const dir = findPackageDir(dependency);
+  if (dir === undefined) return undefined;
+  const manifest: unknown = parseJsonc(
+    readFileSync(join(dir, "package.json"), "utf8"),
+  );
+  const version = isRecord(manifest) ? manifest["version"] : undefined;
+  return typeof version === "string" ? version : undefined;
+}
+
 /** The native tsgolint binary for this platform, from the pinned oxlint-tsgolint. */
 export function resolveTsgolint(): string | undefined {
   const platform = process.platform === "win32" ? "win32" : process.platform;
