@@ -95,6 +95,10 @@ Work on a branch, open one PR. Never write unit tests.
        with: { runtime: bun } # or node
        permissions: { contents: read }
    ```
+   If the repo's `.npmrc` reads other private `@shcallaway/*` packages from
+   GitHub Packages (`${GH_PACKAGES_TOKEN}`), add `packages: read` to the job's
+   permissions; the workflow passes `github.token` as `GH_PACKAGES_TOKEN` to the
+   install step.
    The required status context is `checks / checks`. The repo is public and the
    package is fetched from the release tarball, so consumers need no settings.
 9. **Python repos:** copy `ruff.toml` from the package unchanged; optionally a

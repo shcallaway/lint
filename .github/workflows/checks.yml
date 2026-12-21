@@ -78,6 +78,9 @@ jobs:
         env:
           INSTALL: ${{ inputs.install }}
           RUNTIME: ${{ inputs.runtime }}
+          # For repos whose .npmrc reads other private @shcallaway/* packages from
+          # GitHub Packages; the caller's checks job needs `packages: read`.
+          GH_PACKAGES_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -n "$INSTALL" ]; then eval "$INSTALL"
