@@ -7,6 +7,14 @@ import { finding, type Finding, type Repo } from "../repo.js";
 
 const PKG = "@shcallaway/lint";
 const EXACT_RE = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
+const TARBALL_RE =
+  /^https:\/\/github\.com\/shcallaway\/lint\/releases\/download\/v(\d+\.\d+\.\d+(?:-[\w.]+)?)\/shcallaway-lint-\1\.tgz$/;
+
+/** The version a dependency spec pins: an exact version or a release tarball URL. */
+function specVersion(spec: string): string | undefined {
+  if (EXACT_RE.test(spec)) return spec;
+  return TARBALL_RE.exec(spec)?.[1];
+}
 const TOOL_NAMES = [
   "oxlint",
   "oxfmt",
@@ -108,9 +116,10 @@ function lockedVersion(
     };
   }
   if (repo.has("bun.lock")) {
-    const match = /"@shcallaway\/lint@(\d+\.\d+\.\d+[^"]*)"/.exec(
-      repo.read("bun.lock"),
-    );
+    const match =
+      /"@shcallaway\/lint@(?:https:\/\/[^"]*\/shcallaway-lint-)?(\d+\.\d+\.\d+(?:-[\w.]+)?)(?:\.tgz)?"/.exec(
+        repo.read("bun.lock"),
+      );
     return { file: "bun.lock", version: match?.[1] };
   }
   if (repo.has("pnpm-lock.yaml")) {
@@ -192,14 +201,16 @@ function checkPins(repo: Repo, pkg: JsonObject, audit: boolean): Finding[] {
     );
     return out;
   }
-  if (!EXACT_RE.test(wanted)) {
+  const lintVersion = specVersion(wanted);
+  if (lintVersion === undefined) {
     out.push(
       finding(
         "package",
         "package.json",
-        `${PKG} must be pinned to an exact version, got "${wanted}"`,
+        `${PKG} must be pinned to an exact version or its release tarball URL, got "${wanted}"`,
       ),
     );
+    return out;
   }
   const pinned = pinnedTools();
   for (const [tool, version] of Object.entries(pinned)) {
@@ -224,16 +235,16 @@ function checkPins(repo: Repo, pkg: JsonObject, audit: boolean): Finding[] {
         "no lockfile found (package-lock.json, bun.lock, pnpm-lock.yaml or yarn.lock)",
       ),
     );
-  } else if (locked.version !== wanted) {
+  } else if (locked.version !== lintVersion) {
     out.push(
       finding(
         "package",
         locked.file,
-        `${PKG} is ${locked.version ?? "missing"} in the lockfile but ${wanted} in package.json`,
+        `${PKG} is ${locked.version ?? "missing"} in the lockfile but ${lintVersion} in package.json`,
       ),
     );
   }
-  if (!audit) out.push(...checkInstalled(repo, wanted));
+  if (!audit) out.push(...checkInstalled(repo, lintVersion));
   return out;
 }
 
@@ -293,7 +304,7 @@ export function pinnedVersion(repo: Repo): string | undefined {
   const pkg = repo.readJson("package.json");
   if (pkg !== undefined) {
     const declared = allDependencies(pkg)[PKG];
-    if (declared !== undefined) return declared;
+    if (declared !== undefined) return specVersion(declared) ?? declared;
   }
   const budget = repo.readJson("lint-budget.json");
   const version = budget?.["lintVersion"];

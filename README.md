@@ -16,17 +16,17 @@ Design and rollout: Obsidian `Projects/Linting/Plan`.
 
 ## What is in the package
 
-| File | Purpose |
-|---|---|
-| `oxlint.json` | syntax rules (categories correctness, suspicious, perf at error, plus the named rules); the only place ignore paths live |
-| `oxlint-typed.json` | type-aware rules, tier A (the 15 Sazabi picks) and tier B, chosen by name so an Oxlint upgrade cannot silently add more |
-| `oxlint-typed-c.json` | tier C rules (`no-unsafe-*`, `strict-boolean-expressions`, ...): not blocking, held to per-repo baselines that can only shrink |
-| `oxfmt.json` | Oxfmt options: 2 spaces, 80 columns, double quotes, trailing commas, semicolons, sorted imports |
-| `tsconfig/{node,bun,web}.json` | strict base (`base.json`) plus `types` for Node, Bun or the DOM |
-| `ruff.toml`, `pyrightconfig.json` | Python rules; repos copy `ruff.toml` unchanged (compared by hash) |
-| `python/requirements.txt` | pinned ruff and basedpyright |
-| `shcallaway-lint` | the CLI (`check`, `verify`, `fix`, `pin`, `audit`) |
-| `.github/workflows/checks.yml` | the reusable workflow, one job named `checks` |
+| File                              | Purpose                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `oxlint.json`                     | syntax rules (categories correctness, suspicious, perf at error, plus the named rules); the only place ignore paths live       |
+| `oxlint-typed.json`               | type-aware rules, tier A (the 15 Sazabi picks) and tier B, chosen by name so an Oxlint upgrade cannot silently add more        |
+| `oxlint-typed-c.json`             | tier C rules (`no-unsafe-*`, `strict-boolean-expressions`, ...): not blocking, held to per-repo baselines that can only shrink |
+| `oxfmt.json`                      | Oxfmt options: 2 spaces, 80 columns, double quotes, trailing commas, semicolons, sorted imports                                |
+| `tsconfig/{node,bun,web}.json`    | strict base (`base.json`) plus `types` for Node, Bun or the DOM                                                                |
+| `ruff.toml`, `pyrightconfig.json` | Python rules; repos copy `ruff.toml` unchanged (compared by hash)                                                              |
+| `python/requirements.txt`         | pinned ruff and basedpyright                                                                                                   |
+| `shcallaway-lint`                 | the CLI (`check`, `verify`, `fix`, `pin`, `audit`)                                                                             |
+| `.github/workflows/checks.yml`    | the reusable workflow, one job named `checks`                                                                                  |
 
 Tool versions are exact pins in this package's `package.json` (oxlint,
 oxlint-tsgolint, oxfmt, typescript, knip) and `python/requirements.txt`. Repos
@@ -46,10 +46,10 @@ Work on a branch, open one PR. Never write unit tests.
    `npx shcallaway-lint check` and keep the per-step counts (format, syntax,
    typed A+B, tier C, tsc, knip, ruff, pyright). Post them on the card.
 2. **Install the pinned package** (TypeScript repos):
-   - `.npmrc`: `@shcallaway:registry=https://npm.pkg.github.com`
-   - `npm i -D -E @shcallaway/lint@<version> typescript@<the version this package pins>`
-     (or `bun add -d -E ...`). Versions are exact, no `^` or `~`. Commit the
-     lockfile. `typescript` must be listed only if scripts use `tsc`; if listed
+   - Install from the public release tarball (no registry, `.npmrc` or token):
+     `npm i -D -E https://github.com/shcallaway/lint/releases/download/v<version>/shcallaway-lint-<version>.tgz typescript@<the version this package pins>`
+     (or `bun add -d -E ...`). The URL is the pin: `verify` accepts an exact
+     version or exactly this URL, never `^` or `~`. Commit the lockfile. `typescript` must be listed only if scripts use `tsc`; if listed
      it must equal the package's pin.
    - Remove Biome, ESLint, Prettier and their configs, dependencies and
      scripts. `verify` fails if they return.
@@ -92,12 +92,11 @@ Work on a branch, open one PR. Never write unit tests.
    jobs:
      checks:
        uses: shcallaway/lint/.github/workflows/checks.yml@<full-sha> # vX.Y.Z
-       with: { runtime: bun }   # or node
-       permissions: { contents: read, packages: read }
+       with: { runtime: bun } # or node
+       permissions: { contents: read }
    ```
-   The required status context is `checks / checks`. The repo needs Read access
-   to the `@shcallaway/lint` package (package settings, Manage Actions access),
-   or pass `secrets: { packages-token: ... }`.
+   The required status context is `checks / checks`. The repo is public and the
+   package is fetched from the release tarball, so consumers need no settings.
 9. **Python repos:** copy `ruff.toml` from the package unchanged; optionally a
    `pyrightconfig.json` with only `include`, `extraPaths`, `stubPath`,
    `pythonVersion`, `venv*` or `executionEnvironments` (never rule overrides);
@@ -165,7 +164,8 @@ until `REQUIRE_ADOPTION` is flipped.
    baselines.
 2. `npm run build` locally, commit, push to `main`.
 3. Tag `vX.Y.Z` matching `package.json` and push the tag: `release.yml` runs the
-   package's own check, publishes to GitHub Packages and cuts a GitHub release.
+   package's own check and cuts a GitHub release with the tarball, which is
+   what repos install (the GitHub Packages copy stays private).
 4. Open bump PRs across the repos with the new version and the new full SHA of
    the tagged commit for `checks.yml`.
 

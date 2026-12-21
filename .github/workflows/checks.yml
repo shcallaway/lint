@@ -4,15 +4,15 @@
 #     checks:
 #       uses: shcallaway/lint/.github/workflows/checks.yml@<full-sha> # vX.Y.Z
 #       with: { runtime: bun }          # or node (default)
-#       permissions: { contents: read, packages: read }
+#       permissions: { contents: read }
 #
 # The job runs `shcallaway-lint check` (verify, oxfmt, oxlint, typed oxlint, tsc,
 # knip, no-unit-tests; or ruff + basedpyright for Python). Node repos install
 # their dependencies from the lockfile and use the pinned @shcallaway/lint;
 # Python-only repos have no package.json: the workflow installs the CLI version
 # named by `lintVersion` in lint-budget.json, and `verify` compares ruff.toml by
-# hash. The repo needs Read access to the @shcallaway/lint package ("Manage
-# Actions access" on the package) so GITHUB_TOKEN can install it.
+# hash. The package is installed from the public release tarball, so no
+# package access or token is needed.
 name: Checks
 
 on:
@@ -39,14 +39,6 @@ on:
         description: "Install command (default: npm ci / bun install --frozen-lockfile)"
         type: string
         default: ""
-      github-packages:
-        description: "Configure GitHub Packages auth for @shcallaway"
-        type: boolean
-        default: true
-    secrets:
-      packages-token:
-        description: "Only for repos without Read on the package; defaults to GITHUB_TOKEN"
-        required: false
 
 permissions:
   contents: read
@@ -57,9 +49,6 @@ jobs:
     name: checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      NODE_AUTH_TOKEN: ${{ inputs.github-packages && (secrets.packages-token || secrets.GITHUB_TOKEN) || '' }}
-      GH_PACKAGES_TOKEN: ${{ inputs.github-packages && (secrets.packages-token || secrets.GITHUB_TOKEN) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,15 +74,6 @@ jobs:
           node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
           node-version-file: ${{ inputs.node-version-file }}
 
-      - name: Configure GitHub Packages auth
-        if: inputs.github-packages
-        run: |
-          # Literal ${NODE_AUTH_TOKEN}: npm and bun expand it at install time.
-          {
-            echo '@shcallaway:registry=https://npm.pkg.github.com'
-            echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}'
-          } >> ~/.npmrc
-
       - name: Install dependencies (frozen lockfile)
         if: steps.kind.outputs.node == 'true'
         env:
@@ -110,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(jq -er .lintVersion lint-budget.json)
-          npm install -g "@shcallaway/lint@$version"
+          npm install -g "https://github.com/shcallaway/lint/releases/download/v${version}/shcallaway-lint-${version}.tgz"
 
       - name: Locate the shared package
         id: pkg

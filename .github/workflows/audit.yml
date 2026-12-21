@@ -130,10 +130,6 @@ jobs:
         working-directory: target
         run: |
           set -euo pipefail
-          {
-            echo '@shcallaway:registry=https://npm.pkg.github.com'
-            echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}'
-          } >> ~/.npmrc
           if [ -f package.json ]; then
             if [ -f bun.lock ]; then bun install --frozen-lockfile; else npm ci; fi
           fi
