@@ -42,7 +42,12 @@ function baselineRevision(repo: Repo, since: string): string | undefined {
 export function raisedBudgets(repo: Repo, since: string): Finding[] {
   const baseline = baselineRevision(repo, since);
   if (baseline === undefined) return [];
-  const before = flatten(gitShow(repo, baseline));
+  const baselineText = gitShow(repo, baseline);
+  // No budget file at the baseline: the repo adopted the package inside the
+  // window, so its first baseline is adoption, not a raise. (A budget file
+  // deleted later is red in its own check.)
+  if (baselineText === undefined) return [];
+  const before = flatten(baselineText);
   const after = flatten(gitShow(repo, "HEAD"));
   const out: Finding[] = [];
   for (const [key, now] of after) {
