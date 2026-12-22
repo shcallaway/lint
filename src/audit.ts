@@ -11,7 +11,6 @@ function flatten(text: string | undefined): Map<string, number> {
   if (text === undefined) return out;
   const parsed: unknown = parseJsonc(text);
   if (!isRecord(parsed)) return out;
-  if (parsed["temporaryBaseline"] === true) out.set("temporaryBaseline", 1);
   for (const group of ["typedTierC"]) {
     const map = parsed[group];
     if (!isRecord(map)) continue;

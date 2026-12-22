@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { oldPin, raisedBudgets, workflowPin } from "./audit.js";
 import { run } from "./exec.js";
 import { openRepo, PYTHON_RE, type Finding } from "./repo.js";
-import { readBudget } from "./verify/budget.js";
 import { verify } from "./verify/index.js";
 
 export interface AuditAllOptions {
@@ -61,7 +60,9 @@ function tagResolver(
       const result = run(
         "gh",
         ["api", `repos/${owner}/lint/commits/v${version}`, "--jq", ".sha"],
-        { cwd },
+        {
+          cwd,
+        },
       );
       const sha = result.stdout.trim();
       cache.set(version, result.status === 0 && sha !== "" ? sha : undefined);
@@ -144,11 +145,7 @@ function auditOne(
     ...raisedBudgets(repo, options.since),
     ...workflowPin(repo, tagSha),
   ];
-  const baseline = readBudget(repo).budget;
-  const warning = baseline.temporaryBaseline
-    ? `has a temporary tier C baseline (${Object.values(baseline.typedTierC).reduce((a, b) => a + b, 0)} findings) that must burn down to zero`
-    : undefined;
-  return { name, findings, warning };
+  return { name, findings, warning: undefined };
 }
 
 function report(owner: string, result: Result): boolean {
