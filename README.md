@@ -9,8 +9,9 @@ from inside the repos.
 - **TypeScript / JavaScript:** Oxlint (syntax rules), type-aware Oxlint
   (tier A + B rules by name), Oxfmt, TypeScript 7, knip.
 - **Python:** ruff (lint + format) and basedpyright (`standard`).
-- **Rules about the rules:** every suppression needs a written reason and fits
-  a shrink-only per-repo budget (`lint-budget.json`); no unit tests, ever.
+- **Rules about the rules:** there are no exceptions: `verify` rejects every inline
+  suppression, and a tier C baseline is allowed only with the temporary flag
+  `temporaryBaseline` until the repo's burn-down lands; no unit tests, ever.
 
 Design and rollout: Obsidian `Projects/Linting/Plan`.
 

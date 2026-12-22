@@ -16,11 +16,13 @@
     "**/storybook-static/**"
   ],
   "rules": {
-    "max-depth": ["error", { "max": 4 }],
-    "max-params": ["error", { "max": 4 }],
-    "complexity": ["error", { "max": 15, "variant": "modified" }],
+    // Size limits (central, 0.2.0): thresholds measured against the adopted repos so that
+    // they flag outliers only. They are not escape hatches: inline disables are rejected.
+    "max-depth": ["error", { "max": 5 }],
+    "max-params": ["error", { "max": 6 }],
+    "complexity": ["error", { "max": 30, "variant": "modified" }],
     "max-lines": ["error", { "max": 600, "skipBlankLines": true, "skipComments": true }],
-    "max-lines-per-function": ["error", { "max": 120, "skipBlankLines": true, "skipComments": true }],
+    "max-lines-per-function": ["error", { "max": 200, "skipBlankLines": true, "skipComments": true }],
     "max-nested-callbacks": ["error", { "max": 4 }],
 
     "typescript/no-explicit-any": "error",
@@ -75,7 +77,8 @@
     "import/first": "error",
     "import/no-mutable-exports": "error",
     "import/no-self-import": "error",
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    // Allows the mcp-kit telemetry preload, whose whole purpose is its side effect (0.2.0).
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@shcallaway/mcp-kit/telemetry/register", "@shcallaway/mcp-kit/telemetry/standalone"] }],
 
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
@@ -92,6 +95,12 @@
     "oxc/no-async-endpoint-handlers": "off",
     "oxc/no-map-spread": "off",
     "promise/always-return": "off",
-    "react/react-in-jsx-scope": "off"
+    "react/react-in-jsx-scope": "off",
+    // Off (0.2.0): flags data fetching and external-system reads in effects, which is the
+    // normal pattern without a query library; no correctness signal.
+    "react/set-state-in-effect": "off",
+    // Off (0.2.0): design-system primitives set a role on a polymorphic element by contract;
+    // jsx-a11y's role and aria rules still run.
+    "jsx-a11y/prefer-tag-over-role": "off"
   }
 }
