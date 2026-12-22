@@ -72,7 +72,7 @@ function pyrightConfig(repo: Repo, dir: string, scripts: string[]): string {
   if (scripts.length > 0) {
     const include = merged["include"];
     merged["include"] = [
-      ...(Array.isArray(include) ? include : []),
+      ...(Array.isArray(include) ? include.map(String) : []),
       ...scripts.map((rel) => resolve(repo.root, rel)),
     ];
   }
