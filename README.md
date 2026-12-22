@@ -126,6 +126,33 @@ Work on a branch, open one PR. Never write unit tests.
     release as `mcp-kit-telemetry.mjs`; it needs the OTel dependencies listed in
     its header. Telemetry turns on with `OTEL_EXPORTER_OTLP_ENDPOINT`. Delete
     the repo's own telemetry files in the same PR.
+13. **Lessons from waves 0-3 (read before a hard repo):**
+    - **Pin the latest release**, not the version a card names: the nightly audit
+      flags older pins, and an older `checks.yml` cannot read a newer Bun lockfile.
+      Update every workflow that calls `checks.yml` (SHA and `# vX.Y.Z` comment) together.
+    - **Fix type resolution before counting tier C.** A tsconfig that no longer
+      finds `@types/bun` or `@types/node` turns `Bun`, `process` and framework
+      types into `any` and inflates `no-unsafe-*` by thousands. Add the types
+      packages, extend the shared tsconfig, then re-measure.
+    - **knip** needs `knip.json` with `entry` (and `project`) for repos whose
+      entry points are not in `package.json` (daemons, `api/*.ts`, scripts,
+      extensions). It can crash in a small sandbox (Node cannot allocate the oxc
+      buffer): run `bun --bun x knip` locally; CI is the reference.
+    - **Vendored telemetry**: replace it with `@shcallaway/mcp-kit` (step 12) and
+      fix Dockerfiles and `--preload` flags in the same PR.
+    - **Boundaries**: parse API responses, stored state and env with zod rather
+      than casting; list each resulting behavior change in the PR body.
+    - **Split big files** for `max-lines`/complexity without changing markup;
+      keep generated files out of the lint path by renaming them (`*.gen.ts`).
+    - **Classic browser scripts** (no modules): wrap each in an IIFE that takes
+      `document` as a parameter so top-level names do not collide across scripts.
+    - **Live smoke is part of done.** Record the URL and result on the card; if the
+      host sits behind the tailnet or a pending Railway approval, say so rather than
+      claiming it passed.
+    - **Known rule friction, tell the lint owner, never disable per repo:**
+      `control-has-associated-label` cannot see text inside design-system
+      components; `react/style-prop-object` flags expo-status-bar's `style="auto"`;
+      `consistent-function-scoping` fits classic scripts badly.
 
 ## The CLI
 
