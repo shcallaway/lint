@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0: remove the temporary tier C baseline option
+
+- Removed: `temporaryBaseline` in `lint-budget.json`. Every adopted repo is at a zero tier C
+  baseline (djc was the last, 14,848 -> 0), so the escape hatch is gone. `verify` now fails on
+  ANY `typedTierC` entry, with no flag to allow one, and on the `temporaryBaseline` key itself
+  ("was removed: delete the key"). Repos must delete the flag when bumping.
+- The nightly `audit-all` therefore reports any tier C baseline entry as drift (it runs
+  `verify`); the temporary-baseline warning is gone. No rule changes, no new findings in code.
+
 ## 0.3.7: Python checks discover extensionless python-shebang scripts
 
 - Fix: ruff, basedpyright and the inline-suppression scan only saw `*.py`, so extensionless

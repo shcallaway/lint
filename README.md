@@ -11,7 +11,7 @@ from inside the repos.
 - **Python:** ruff (lint + format) and basedpyright (`standard`).
 - **Rules about the rules:** there are no exceptions: `verify` rejects every inline
   suppression, and a tier C baseline is allowed only with the temporary flag
-  `temporaryBaseline` until the repo's burn-down lands; no unit tests, ever.
+  zero exceptions of any kind; no unit tests, ever.
 
 Design and rollout: Obsidian `Projects/Linting/Plan`.
 
@@ -85,12 +85,10 @@ Work on a branch, open one PR. Never write unit tests.
    `@ts-expect-error`, `@ts-ignore`, `# noqa`, `# pyright: ignore`, ...), with
    or without a reason. If a rule is wrong for a whole pattern, say so in the PR
    body; it is changed once in this package, never per line or per repo.
-7. **Tier C baselines:** the target is zero. Run `npx shcallaway-lint check`; it
-   prints each tier C rule's count. Fix them. If the repo's burn-down card is
-   still open, put the current numbers under `typedTierC` (rule name without
-   `typescript/`) and set `"temporaryBaseline": true`; they may only go down, and
-   the flag is removed when they reach zero (`verify` fails on a non-empty
-   baseline without the flag, and on the flag with an empty baseline).
+7. **Tier C baselines:** the target is zero and there is no baseline. Run
+   `npx shcallaway-lint check`; it prints each tier C rule's count. Fix them
+   all before adopting. `typedTierC` must be empty (or absent), and `verify`
+   fails on any entry; there is no flag to allow one.
 8. **CI:** replace the repo's lint/typecheck workflow with
    ```yaml
    jobs:
@@ -183,8 +181,8 @@ every tsconfig and their typed rules never ran.
 - any inline suppression: `oxlint-disable*`, `@ts-expect-error`, `@ts-ignore`,
   `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `# noqa`, `# type: ignore`,
   `# pyright:` (no budget, no reasoned exception)
-- a non-empty `typedTierC` baseline without `"temporaryBaseline": true`, the flag
-  with an empty baseline, and the removed `suppressions` key
+- any `typedTierC` entry (the baseline must be empty, no flag allows one), the removed
+  `temporaryBaseline` flag, and the removed `suppressions` key
 - unit-test files, test-runner imports, dependencies, configs and scripts
 - Python: a `ruff.toml` whose hash differs from the package copy, local tool
   config in `pyproject.toml`, a `pyrightconfig.json` that weakens rules
@@ -200,8 +198,7 @@ and reports a repo when any of these drifted from this package:
   `build`/`check`/`lint` script (the build gate), an inline suppression,
   tool overrides or patches
 - it pins an older `@shcallaway/lint` than the latest
-- any `lint-budget.json` count went up, or `temporaryBaseline` was newly set, in the last 30 hours
-- (warning only) the repo still carries a temporary tier C baseline
+- any `lint-budget.json` count went up in the last 30 hours, or any tier C baseline entry exists (`verify` rejects it)
 - no workflow calls `checks.yml` any more, or its SHA pin is not a full SHA,
   its `# vX.Y.Z` comment differs from the package pin, or the SHA is not the
   commit of that tag
