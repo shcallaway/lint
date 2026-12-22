@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3: Python S603 off
+
+- `ruff.toml` ignores `S603` (`subprocess` call: check for execution of untrusted input).
+  It fires on every list-argv `subprocess` call, trusted or not, and ruff's docs call it a
+  review prompt, not a defect. `S602`, `S604`, `S605` and `S607` stay on: they catch the real
+  risks (`shell=True`, shell-like calls, partial executable paths). This only loosens a
+  rule: no repo needs a fix. Repos that adopted an earlier version must refresh `ruff.toml`
+  and the `lintVersion`/pins when they bump (`verify` compares the file hash).
+
 ## 0.3.2: Python `max-args` is 8
 
 - `ruff.toml` sets `[lint.pylint] max-args = 8` (ruff's default is 5). MCP tool handlers
