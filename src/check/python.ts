@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 
 import { run } from "../exec.js";
 import { isRecord, parseJsonc } from "../json.js";
@@ -9,14 +9,46 @@ import type { Repo } from "../repo.js";
 import { pyrightOverrides } from "../verify/python.js";
 import { plainStep, type StepOutcome } from "./steps.js";
 
+const PATH_KEYS = ["include", "extraPaths", "stubPath", "venvPath"];
+
+/** The merged config lives in a tmp dir, so relative paths must point at the repo. */
+function rebase(root: string, value: unknown): unknown {
+  if (typeof value === "string") {
+    return isAbsolute(value) ? value : resolve(root, value);
+  }
+  return Array.isArray(value) ? value.map((v) => rebase(root, v)) : value;
+}
+
+function rebasePaths(root: string, config: Record<string, unknown>) {
+  const out: Record<string, unknown> = { ...config };
+  for (const key of PATH_KEYS) {
+    if (key in out) out[key] = rebase(root, out[key]);
+  }
+  const envs = out["executionEnvironments"];
+  if (Array.isArray(envs)) {
+    out["executionEnvironments"] = envs.map((env: unknown) =>
+      isRecord(env)
+        ? {
+            ...env,
+            root: rebase(root, env["root"] ?? "."),
+            ...("extraPaths" in env
+              ? { extraPaths: rebase(root, env["extraPaths"]) }
+              : {}),
+          }
+        : env,
+    );
+  }
+  return out;
+}
+
 function pyrightConfig(repo: Repo, dir: string): string {
   const template: unknown = parseJsonc(
     readFileSync(packagePath("pyrightconfig.json"), "utf8"),
   );
-  const merged = {
+  const merged = rebasePaths(repo.root, {
     ...(isRecord(template) ? template : {}),
     ...pyrightOverrides(repo),
-  };
+  });
   const path = join(dir, "pyrightconfig.json");
   writeFileSync(path, JSON.stringify(merged));
   return path;

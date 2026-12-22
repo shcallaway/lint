@@ -100,6 +100,8 @@
     // Off (0.2.0): flags data fetching and external-system reads in effects, which is the
     // normal pattern without a query library; no correctness signal.
     "react/set-state-in-effect": "off",
+    // Off (0.3.4): only meaningful under React Compiler, which no consumer uses.
+    "react/incompatible-library": "off",
     // Off (0.2.0): design-system primitives set a role on a polymorphic element by contract;
     // jsx-a11y's role and aria rules still run.
     "jsx-a11y/prefer-tag-over-role": "off"

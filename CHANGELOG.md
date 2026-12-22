@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.5: Python S311 off, React incompatible-library off, basedpyright checks the repo
+
+- `ruff.toml` ignores `S311` (standard pseudo-random generators). It flags every use of
+  `random`, including shuffles and retry jitter; secure randomness uses `secrets`, and the
+  rule cannot tell the two apart. `S602`, `S604`, `S605` and `S607` stay on.
+- `oxlint.json` turns `react(incompatible-library)` off. It is only meaningful under React
+  Compiler; no consumer uses it. This only loosens rules: no repo needs a fix.
+- Fix: `shcallaway-lint check` wrote the merged pyright config into a tmp dir, so
+  `include: ["."]` resolved against the tmp dir and basedpyright checked nothing. Path
+  settings (`include`, `extraPaths`, `stubPath`, `venvPath`, environment roots) are now
+  rebased to absolute repo-root paths. Python repos may see new basedpyright findings.
+  Repos must refresh `ruff.toml` and `lintVersion`/pins when they bump (`verify` compares the file hash).
+
 ## 0.3.4: `sst.config.ts` is ignored
 
 - `oxlint.json` ignores `**/sst.config.ts`. SST runs that file against its own platform

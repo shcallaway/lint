@@ -35,6 +35,16 @@ jobs:
           npm init -y > /dev/null
           npm install --silent --no-audit --no-fund "$GITHUB_WORKSPACE/$tarball"
           ./node_modules/.bin/shcallaway-lint --version
+      - name: Python check runs basedpyright on the repo (type error must fail)
+        run: |
+          set -euo pipefail
+          pip install --quiet -r python/requirements.txt
+          dir=$(mktemp -d)
+          cd "$dir"
+          printf 'def f(x: int) -> str:\n    return x\n' > a.py
+          out=$(node "$GITHUB_WORKSPACE/bin/shcallaway-lint.mjs" check 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q 'reportReturnType'
 
   # Single required gate for the branch-protection ruleset (`main-pr-ci`): one
   # check name, `checks / checks`, on every shcallaway repo. Skipped jobs pass.
