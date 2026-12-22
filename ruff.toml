@@ -17,6 +17,9 @@ ignore = [
   # input from untrusted; ruff documents it as a review prompt. S602, S604, S605
   # and S607 (shell=True, shell-like calls, partial executable paths) stay on.
   "S603",
+  # S311 flags every use of `random`, including shuffles and retry jitter; secure
+  # randomness uses `secrets`, which no rule can tell apart from these cases.
+  "S311",
 ]
 
 [lint.pycodestyle]
