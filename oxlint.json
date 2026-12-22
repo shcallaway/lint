@@ -13,7 +13,8 @@
     "**/*.gen.*",
     "**/*.min.js",
     "**/railway-bundle/**",
-    "**/storybook-static/**"
+    "**/storybook-static/**",
+    "**/sst.config.ts"
   ],
   "rules": {
     // Size limits (central, 0.2.0): thresholds measured against the adopted repos so that

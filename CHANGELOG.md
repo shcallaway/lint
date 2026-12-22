@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.4: `sst.config.ts` is ignored
+
+- `oxlint.json` ignores `**/sst.config.ts`. SST runs that file against its own platform
+  source (`.sst/platform`), which does not compile under the strict shared tsconfig
+  (`verbatimModuleSyntax`, `exactOptionalPropertyTypes`, `noImplicitOverride`), and `verify`
+  forbids a tsconfig that weakens those flags. So the file could be neither type-checked
+  nor linted by type. SST validates it when it loads it. This only loosens a rule: no repo
+  needs a fix. A repo that kept a `tsconfig.sst.json` just for this file deletes it.
+
 ## 0.3.3: Python S603 off
 
 - `ruff.toml` ignores `S603` (`subprocess` call: check for execution of untrusted input).
