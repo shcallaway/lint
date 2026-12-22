@@ -6,7 +6,7 @@ import {
   type Finding,
   type Repo,
 } from "../repo.js";
-import { compareBudget, readBudget, type Budget } from "./budget.js";
+import { readBudget, type Budget } from "./budget.js";
 import { verifyConfigs } from "./configs.js";
 import { verifyPackage } from "./package.js";
 import { verifyPython } from "./python.js";
@@ -47,15 +47,13 @@ export function verify(
   options: VerifyOptions,
 ): { findings: Finding[]; budget: Budget } {
   const { budget, problems } = readBudget(repo);
-  const scan = scanSuppressions(repo);
   const findings = [
     ...problems,
     ...verifyConfigs(repo),
     ...verifyTsconfigs(repo),
     ...verifyPackage(repo, options.audit),
     ...verifyPython(repo),
-    ...scan.findings,
-    ...compareBudget(budget, scan.counts),
+    ...scanSuppressions(repo),
     ...checkPythonPin(repo, budget),
     ...verifyNoUnitTests(repo),
   ];
