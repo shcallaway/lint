@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { isRecord, parseJsonc, type JsonObject } from "./json.js";
@@ -71,6 +78,30 @@ export interface Repo {
   read(rel: string): string;
   readJson(rel: string): JsonObject | undefined;
   match(pattern: RegExp): string[];
+  /** Python files: `*.py` plus extensionless files whose first line is a python shebang. */
+  pythonFiles: string[];
+}
+
+const PYTHON_SHEBANG_RE = /^#!.*\bpython[\d.]*\b/;
+
+function hasPythonShebang(root: string, rel: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = openSync(join(root, rel), "r");
+    const buffer = Buffer.alloc(256);
+    const length = readSync(fd, buffer, 0, buffer.length, 0);
+    const first = buffer.toString("utf8", 0, length).split("\n")[0] ?? "";
+    return PYTHON_SHEBANG_RE.test(first);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/** True for a path with no extension in its last segment (`docker/entrypoint`). */
+function isExtensionless(rel: string): boolean {
+  return !/\.[^/]*$/.test(rel.slice(rel.lastIndexOf("/") + 1));
 }
 
 export function openRepo(root: string): Repo {
@@ -86,9 +117,15 @@ export function openRepo(root: string): Repo {
   const self = existsSync(join(root, "package.json"))
     ? readJson("package.json")?.["name"] === "@shcallaway/lint"
     : false;
+  const pythonFiles = files.filter(
+    (rel) =>
+      PYTHON_RE.test(rel) ||
+      (isExtensionless(rel) && hasPythonShebang(root, rel)),
+  );
   return {
     root,
     files,
+    pythonFiles,
     isSelf: self,
     has: (rel) => existsSync(join(root, rel)),
     read: (rel) => readFileSync(join(root, rel), "utf8"),
@@ -101,14 +138,12 @@ export const SOURCE_RE = /\.[cm]?[jt]sx?$/;
 export const PYTHON_RE = /\.py$/;
 
 export function isPythonRepo(repo: Repo): boolean {
-  return (
-    (!repo.isSelf && repo.has("ruff.toml")) || repo.match(PYTHON_RE).length > 0
-  );
+  return (!repo.isSelf && repo.has("ruff.toml")) || repo.pythonFiles.length > 0;
 }
 
 /** True when the repo has Python source of its own (ignored dirs such as node_modules excluded). */
 export function hasPythonSource(repo: Repo): boolean {
-  return repo.match(PYTHON_RE).length > 0;
+  return repo.pythonFiles.length > 0;
 }
 
 export function isNodeRepo(repo: Repo): boolean {
