@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.2.0: zero exceptions
+
+Goal: no written exceptions in any shcallaway repo. A rule that does not fit is
+fixed once, here, never per line or per repo.
+
+- `verify` fails on ANY inline suppression (`oxlint-disable*`, `@ts-expect-error`,
+  `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `# noqa`,
+  `# type: ignore`, `# pyright:`), with or without a reason. There is no escape hatch.
+- The per-repo suppression budget is removed (`suppressions` in `lint-budget.json`
+  is now an error). `lint-budget.json` is `{ "version": 1 }`.
+- Tier C baselines (`typedTierC`) must be empty. A repo with a burn-down card still
+  open sets `"temporaryBaseline": true`; the nightly audit lists such repos and fails
+  when the flag is newly set. The flag is removed when the baseline reaches zero.
+- Rules changed centrally, with the evidence (44 `complexity`, 24 `max-lines-per-function`,
+  16 `max-params`, 8 `max-depth` hits across x-mcp-server, gui, linkedin, apple-health,
+  imessage when 0.1.7 was measured without their disables):
+  - `complexity` 15 -> 30, `max-lines-per-function` 120 -> 200, `max-params` 4 -> 6,
+    `max-depth` 4 -> 5: size limits now flag outliers instead of routine code.
+  - `import/no-unassigned-import` allows `@shcallaway/mcp-kit/telemetry/register` and
+    `/telemetry/standalone`: a preload whose purpose is its side effect (5 repos disabled it).
+  - `react/set-state-in-effect` off: flags fetch-on-mount, the normal pattern without a
+    query library (3 disables in x-mcp-server).
+  - `jsx-a11y/prefer-tag-over-role` off: design-system primitives set a role on a
+    polymorphic element by contract (7 disables in gui); other jsx-a11y rules stay.

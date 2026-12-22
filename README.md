@@ -9,8 +9,9 @@ from inside the repos.
 - **TypeScript / JavaScript:** Oxlint (syntax rules), type-aware Oxlint
   (tier A + B rules by name), Oxfmt, TypeScript 7, knip.
 - **Python:** ruff (lint + format) and basedpyright (`standard`).
-- **Rules about the rules:** every suppression needs a written reason and fits
-  a shrink-only per-repo budget (`lint-budget.json`); no unit tests, ever.
+- **Rules about the rules:** there are no exceptions: `verify` rejects every inline
+  suppression, and a tier C baseline is allowed only with the temporary flag
+  `temporaryBaseline` until the repo's burn-down lands; no unit tests, ever.
 
 Design and rollout: Obsidian `Projects/Linting/Plan`.
 
@@ -63,7 +64,7 @@ Work on a branch, open one PR. Never write unit tests.
    - `tsconfig.json`: `"extends": "@shcallaway/lint/tsconfig/node.json"` (or
      `bun.json`, `web.json`). Local files may add `include`, `outDir`, `paths`
      and so on, but not weaken any strict flag.
-   - `lint-budget.json`: `{"version": 1, "suppressions": {}, "typedTierC": {}}`.
+   - `lint-budget.json`: `{"version": 1}`.
    - `knip.json` only if knip needs `entry`/`project`; `ignore*` options that
      hide findings are rejected by `verify`.
 4. **Canonical scripts** in `package.json`:
@@ -78,18 +79,18 @@ Work on a branch, open one PR. Never write unit tests.
 5. **Reformat first, in its own commit** (autofix only):
    `npx shcallaway-lint fix` (`oxfmt --write`, `oxlint --fix`, `ruff --fix` and
    `ruff format`). Commit formatting separately from fixes so the diff reads.
-6. **Fix the rest by hand** with real fixes: no `void`, `!`, casts or disables
-   to launder a finding. A reasoned suppression is only
-   `// oxlint-disable-next-line <rule>[, <rule>...] -- <reason, 10+ chars>` (stacked directive lines do not work: only the line directly above code applies, so list every rule that fires on that line in one directive; each rule counts against the budget) or
-   `// @ts-expect-error <reason, 10+ chars>` (Python:
-   `# noqa: CODE  # reason`, `# pyright: ignore[rule]  # reason`). Count the
-   ones you leave in `lint-budget.json` under `suppressions` as
-   `oxlint:<rule>`, `ts-expect-error`, `noqa:<CODE>` or `pyright:<rule>`. The
-   number must match exactly: more fails, fewer fails (lower it in the same PR).
-   Never raise a budget; if a rule is wrong, say so in the PR body.
-7. **Tier C baselines:** run `npx shcallaway-lint check`; it prints each tier C
-   rule's count. Put the current numbers under `typedTierC` (rule name without
-   `typescript/`). They may only go down.
+6. **Fix the rest by hand** with real fixes: parse at boundaries (zod), typed
+   wrappers, await or handle promises. No `void`, `!`, casts or inline disables:
+   `verify` rejects every inline suppression (`oxlint-disable*`,
+   `@ts-expect-error`, `@ts-ignore`, `# noqa`, `# pyright: ignore`, ...), with
+   or without a reason. If a rule is wrong for a whole pattern, say so in the PR
+   body; it is changed once in this package, never per line or per repo.
+7. **Tier C baselines:** the target is zero. Run `npx shcallaway-lint check`; it
+   prints each tier C rule's count. Fix them. If the repo's burn-down card is
+   still open, put the current numbers under `typedTierC` (rule name without
+   `typescript/`) and set `"temporaryBaseline": true`; they may only go down, and
+   the flag is removed when they reach zero (`verify` fails on a non-empty
+   baseline without the flag, and on the flag with an empty baseline).
 8. **CI:** replace the repo's lint/typecheck workflow with
    ```yaml
    jobs:
@@ -152,9 +153,11 @@ every tsconfig and their typed rules never ran.
 - `patchedDependencies`, `patches/` for the tools, `overrides` or `resolutions`
   of the tools, a non-exact package version, a lockfile or installed version
   that differs from `package.json`
-- a suppression with no reason, a blanket or file-level disable, `@ts-ignore`,
-  `@ts-nocheck`, `biome-ignore`; a suppression count that differs from
-  `lint-budget.json` in either direction
+- any inline suppression: `oxlint-disable*`, `@ts-expect-error`, `@ts-ignore`,
+  `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `# noqa`, `# type: ignore`,
+  `# pyright:` (no budget, no reasoned exception)
+- a non-empty `typedTierC` baseline without `"temporaryBaseline": true`, the flag
+  with an empty baseline, and the removed `suppressions` key
 - unit-test files, test-runner imports, dependencies, configs and scripts
 - Python: a `ruff.toml` whose hash differs from the package copy, local tool
   config in `pyproject.toml`, a `pyrightconfig.json` that weakens rules
@@ -167,10 +170,11 @@ Hermes host runs `shcallaway-lint audit-all` every night, using the host's own
 and reports a repo when any of these drifted from this package:
 
 - `verify` fails: a loosened lint, format or tsconfig config, a changed
-  `build`/`check`/`lint` script (the build gate), a suppression count that
-  differs from `lint-budget.json`, tool overrides or patches
+  `build`/`check`/`lint` script (the build gate), an inline suppression,
+  tool overrides or patches
 - it pins an older `@shcallaway/lint` than the latest
-- any `lint-budget.json` count went up in the last 30 hours
+- any `lint-budget.json` count went up, or `temporaryBaseline` was newly set, in the last 30 hours
+- (warning only) the repo still carries a temporary tier C baseline
 - no workflow calls `checks.yml` any more, or its SHA pin is not a full SHA,
   its `# vX.Y.Z` comment differs from the package pin, or the SHA is not the
   commit of that tag
