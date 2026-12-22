@@ -115,6 +115,16 @@ Work on a branch, open one PR. Never write unit tests.
     the code. If a rule is wrong, say so in the PR body."
 11. **Verify:** `npm run build` green, `shcallaway-lint check` green, CI green,
     then a live smoke after merge (app URL, MCP `/health`, CLI `--help`).
+12. **MCP repos (telemetry):** do not keep a local copy of the OpenTelemetry
+    setup. Install `@shcallaway/mcp-kit` from its public release tarball
+    (`bun add -E https://github.com/shcallaway/mcp-kit/releases/download/v<version>/shcallaway-mcp-kit-<version>.tgz`)
+    and import `@shcallaway/mcp-kit/telemetry` (or the opt-in preload
+    `@shcallaway/mcp-kit/telemetry/register`). A service that cannot depend on
+    the package (a bundle, a sidecar) uses the single-file build instead:
+    `@shcallaway/mcp-kit/telemetry/standalone`, also attached to every mcp-kit
+    release as `mcp-kit-telemetry.mjs`; it needs the OTel dependencies listed in
+    its header. Telemetry turns on with `OTEL_EXPORTER_OTLP_ENDPOINT`. Delete
+    the repo's own telemetry files in the same PR.
 
 ## The CLI
 
