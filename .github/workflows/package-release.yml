@@ -12,7 +12,8 @@
 #       permissions: { contents: write }
 #
 # Steps: the tag must equal `v<package.json version>`; install from the lockfile;
-# `shcallaway-lint check`; build; `npm pack`; then `gh release create` with the
+# `shcallaway-lint check`; build; `npm pack --ignore-scripts` (so `build` must produce everything that
+# `files` lists); then `gh release create` with the
 # tarball and the notes from CHANGELOG.md (`## <version>`), else generated notes.
 # A version with a `-` (4.0.0-next.6) is marked as a prerelease. The Bun version is
 # read from the repo, as in checks.yml. See the lint README, "Releasing".
@@ -134,8 +135,9 @@ jobs:
         id: pack
         run: |
           set -euo pipefail
-          # Lifecycle output goes to stderr so it cannot corrupt the --json result.
-          asset=$(npm pack --json 2> /dev/stderr | jq -er '.[0].filename')
+          # The Build step above already produced everything prepack would; running
+          # the lifecycle again would print into the --json result and break the pipe.
+          asset=$(npm pack --ignore-scripts --json | jq -er '.[0].filename')
           test -f "$asset"
           echo "asset=$asset" >> "$GITHUB_OUTPUT"
 

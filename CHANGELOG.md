@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1: package-release packs after the build
+
+- `package-release.yml` runs `npm pack --ignore-scripts`: the build step already made
+  `dist`, and a `prepack` that rebuilds printed into the `--json` result and failed the release.
+  A package's `build` must therefore produce everything its `files` lists.
+
 ## 0.3.0: one release method, Bun version from the repo
 
 - `checks.yml` no longer takes `bun-version` (passing it is an error). The Bun

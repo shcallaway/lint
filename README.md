@@ -218,7 +218,8 @@ prerelease). The git tag is `v<version>` and must match it.
          #           extra-assets: dist/standalone/mcp-kit-telemetry.mjs
    ```
    The workflow fails unless the tag equals `v<version>`, then installs from the
-   lockfile, runs `shcallaway-lint check` and the build, runs `npm pack`, and
+   lockfile, runs `shcallaway-lint check` and the build, runs `npm pack --ignore-scripts`
+   (so `build` must produce everything in `files`), and
    creates the GitHub Release with the tarball (plus any `extra-assets`).
 5. Consumers pin the exact tarball URL, no `^` or `~`, no `.npmrc`, no registry
    auth, no `packages: read`:
