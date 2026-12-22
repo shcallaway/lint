@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0: one release method, Bun version from the repo
+
+- `checks.yml` no longer takes `bun-version` (passing it is an error). The Bun
+  version is read from the repo: `packageManager` (`bun@x.y.z`), else
+  `.bun-version`, else the latest stable 1.x. This fixes callers that fell back to
+  Bun 1.3.14, which cannot read Bun 1.4 lockfiles.
+- `checks.yml` no longer passes `GH_PACKAGES_TOKEN`; callers drop `packages: read`.
+- New reusable `package-release.yml`: the single release method for every public
+  package. A `v<version>` tag runs check, build and `npm pack`, and attaches
+  `<name>-<version>.tgz` (plus extra assets) to the GitHub Release. No npm publish,
+  no GitHub Packages; this package's `publishConfig` and `.npmrc` are gone. Versions
+  already on GitHub Packages are left in place. Documented in the README, Releasing.
+
 ## 0.2.0: zero exceptions
 
 Goal: no written exceptions in any shcallaway repo. A rule that does not fit is
