@@ -11,7 +11,13 @@ select = [
   "ASYNC", "T20",
 ]
 # E501: the formatter owns line length.
-ignore = ["E501"]
+ignore = [
+  "E501",
+  # S603 flags every `subprocess` call with a list argv and cannot tell trusted
+  # input from untrusted; ruff documents it as a review prompt. S602, S604, S605
+  # and S607 (shell=True, shell-like calls, partial executable paths) stay on.
+  "S603",
+]
 
 [lint.pycodestyle]
 max-doc-length = 100
