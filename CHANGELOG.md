@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.7: Python checks discover extensionless python-shebang scripts
+
+- Fix: ruff, basedpyright and the inline-suppression scan only saw `*.py`, so extensionless
+  scripts with a python shebang (hermes `docker/maintenance/hermes-*`, 14 files) were never
+  linted and a `# noqa` in them went unflagged. The repo file list now includes every
+  tracked (or untracked-not-ignored) extensionless file whose first line is a python shebang;
+  they are passed to `ruff check`, `ruff format` and `ruff check --fix` explicitly, added to the
+  basedpyright `include`, and scanned for suppressions. Python-source detection (skip Python
+  checks when none) counts them too. No per-repo override, no rule changes.
+- New findings when run against every python-bearing shcallaway repo (0.3.6 vs 0.3.7): only
+  `hermes` changes (14 scripts): ruff +1263 diagnostics (mostly W505 doc-length, T201, ANN001),
+  ruff format 14 more files unformatted, basedpyright +114 errors (mostly missing imports and
+  Optional access), suppression scan +50 `noqa` findings. obsidian-mcp-server, djc,
+  sentinelone-mcp-server, sazabi-blog-graphics, observability, matrix, chapter,
+  google-drive-mcp-server, awesome-security-feeds and hermes-otel-plugin: no change (no such
+  scripts).
+
 ## 0.3.6: basedpyright excludes node_modules; no Python source, no Python checks
 
 - Fix (0.3.5 regression): rebasing `include: ["."]` to the repo root made basedpyright scan

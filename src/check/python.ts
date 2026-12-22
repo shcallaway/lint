@@ -5,7 +5,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { run } from "../exec.js";
 import { isRecord, parseJsonc } from "../json.js";
 import { ignorePatterns, packagePath } from "../paths.js";
-import type { Repo } from "../repo.js";
+import { PYTHON_RE, type Repo } from "../repo.js";
 import { pyrightOverrides } from "../verify/python.js";
 import { plainStep, type StepOutcome } from "./steps.js";
 
@@ -60,7 +60,7 @@ function rebasePaths(root: string, config: Record<string, unknown>) {
   return out;
 }
 
-function pyrightConfig(repo: Repo, dir: string): string {
+function pyrightConfig(repo: Repo, dir: string, scripts: string[]): string {
   const template: unknown = parseJsonc(
     readFileSync(packagePath("pyrightconfig.json"), "utf8"),
   );
@@ -69,30 +69,55 @@ function pyrightConfig(repo: Repo, dir: string): string {
     exclude: pyrightExcludes(),
     ...pyrightOverrides(repo),
   });
+  if (scripts.length > 0) {
+    const include = merged["include"];
+    merged["include"] = [
+      ...(Array.isArray(include) ? include.map(String) : []),
+      ...scripts.map((rel) => resolve(repo.root, rel)),
+    ];
+  }
   const path = join(dir, "pyrightconfig.json");
   writeFileSync(path, JSON.stringify(merged));
   return path;
 }
 
+/** Extensionless python-shebang scripts: ruff and basedpyright only find `*.py` on their own. */
+function scriptFiles(repo: Repo): string[] {
+  return repo.pythonFiles.filter((rel) => !PYTHON_RE.test(rel));
+}
+
 export function checkPython(repo: Repo): StepOutcome[] {
   const config = packagePath("ruff.toml");
+  const scripts = scriptFiles(repo);
   const outcomes = [
     plainStep("ruff check", () =>
-      run("ruff", ["check", "--config", config, "--no-cache", "."], {
-        cwd: repo.root,
-      }),
+      run(
+        "ruff",
+        ["check", "--config", config, "--no-cache", ".", ...scripts],
+        {
+          cwd: repo.root,
+        },
+      ),
     ),
     plainStep("ruff format --check", () =>
       run(
         "ruff",
-        ["format", "--check", "--config", config, "--no-cache", "."],
+        [
+          "format",
+          "--check",
+          "--config",
+          config,
+          "--no-cache",
+          ".",
+          ...scripts,
+        ],
         { cwd: repo.root },
       ),
     ),
   ];
   const dir = mkdtempSync(join(tmpdir(), "shcallaway-lint-py-"));
   try {
-    const project = pyrightConfig(repo, dir);
+    const project = pyrightConfig(repo, dir, scripts);
     outcomes.push(
       plainStep("basedpyright", () =>
         run("basedpyright", ["-p", project], { cwd: repo.root }),
@@ -106,14 +131,15 @@ export function checkPython(repo: Repo): StepOutcome[] {
 
 export function fixPython(repo: Repo): number {
   const config = packagePath("ruff.toml");
+  const scripts = scriptFiles(repo);
   const fix = run(
     "ruff",
-    ["check", "--fix", "--config", config, "--no-cache", "."],
+    ["check", "--fix", "--config", config, "--no-cache", ".", ...scripts],
     { cwd: repo.root },
   );
   const format = run(
     "ruff",
-    ["format", "--config", config, "--no-cache", "."],
+    ["format", "--config", config, "--no-cache", ".", ...scripts],
     { cwd: repo.root },
   );
   process.stdout.write(fix.stdout + format.stdout);

@@ -1,10 +1,4 @@
-import {
-  finding,
-  PYTHON_RE,
-  SOURCE_RE,
-  type Finding,
-  type Repo,
-} from "../repo.js";
+import { finding, SOURCE_RE, type Finding, type Repo } from "../repo.js";
 
 const JS_COMMENT = String.raw`(?:\/\/|\/\*|^\s*\*)\s*`;
 const JS_DIRECTIVE_RE = new RegExp(
@@ -19,9 +13,10 @@ const MESSAGE =
 /** Any inline disable, ignore or expect-error directive is a finding: there is no budget and no reasoned exception. */
 export function scanSuppressions(repo: Repo): Finding[] {
   const findings: Finding[] = [];
+  const pythonFiles = new Set(repo.pythonFiles);
   for (const rel of repo.files) {
     const isJs = SOURCE_RE.test(rel);
-    if (!isJs && !PYTHON_RE.test(rel)) continue;
+    if (!isJs && !pythonFiles.has(rel)) continue;
     const re = isJs ? JS_DIRECTIVE_RE : PYTHON_DIRECTIVE_RE;
     repo
       .read(rel)
