@@ -16,6 +16,11 @@ ignore = ["E501"]
 [lint.pycodestyle]
 max-doc-length = 100
 
+[lint.pylint]
+# Default is 5. MCP tool handlers take two framework-injected parameters (the
+# Google `service` and `user_google_email`) before the tool's own arguments.
+max-args = 8
+
 [format]
 quote-style = "double"
 indent-style = "space"

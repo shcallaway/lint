@@ -1,0 +1,54 @@
+# Changelog
+
+## 0.3.2: Python `max-args` is 8
+
+- `ruff.toml` sets `[lint.pylint] max-args = 8` (ruff's default is 5). MCP tool handlers
+  take the framework-injected `service` and `user_google_email` before the tool's own
+  arguments, and those arguments are the tool's public schema. This only loosens a rule:
+  no repo needs a fix. Repos that adopted 0.3.1 must refresh `ruff.toml` and the
+  `lintVersion`/pins when they bump (`verify` compares the file hash).
+- CHANGELOG.md was emptied by #13; restored.
+
+## 0.3.1: package-release packs after the build
+
+- `package-release.yml` runs `npm pack --ignore-scripts`: the build step already made
+  `dist`, and a `prepack` that rebuilds printed into the `--json` result and failed the release.
+  A package's `build` must therefore produce everything its `files` lists.
+
+## 0.3.0: one release method, Bun version from the repo
+
+- `checks.yml` no longer takes `bun-version` (passing it is an error). The Bun
+  version is read from the repo: `packageManager` (`bun@x.y.z`), else
+  `.bun-version`, else the latest stable 1.x. This fixes callers that fell back to
+  Bun 1.3.14, which cannot read Bun 1.4 lockfiles.
+- `checks.yml` no longer passes `GH_PACKAGES_TOKEN`; callers drop `packages: read`.
+- New reusable `package-release.yml`: the single release method for every public
+  package. A `v<version>` tag runs check, build and `npm pack`, and attaches
+  `<name>-<version>.tgz` (plus extra assets) to the GitHub Release. No npm publish,
+  no GitHub Packages; this package's `publishConfig` and `.npmrc` are gone. Versions
+  already on GitHub Packages are left in place. Documented in the README, Releasing.
+
+## 0.2.0: zero exceptions
+
+Goal: no written exceptions in any shcallaway repo. A rule that does not fit is
+fixed once, here, never per line or per repo.
+
+- `verify` fails on ANY inline suppression (`oxlint-disable*`, `@ts-expect-error`,
+  `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, `biome-ignore`, `# noqa`,
+  `# type: ignore`, `# pyright:`), with or without a reason. There is no escape hatch.
+- The per-repo suppression budget is removed (`suppressions` in `lint-budget.json`
+  is now an error). `lint-budget.json` is `{ "version": 1 }`.
+- Tier C baselines (`typedTierC`) must be empty. A repo with a burn-down card still
+  open sets `"temporaryBaseline": true`; the nightly audit lists such repos and fails
+  when the flag is newly set. The flag is removed when the baseline reaches zero.
+- Rules changed centrally, with the evidence (44 `complexity`, 24 `max-lines-per-function`,
+  16 `max-params`, 8 `max-depth` hits across x-mcp-server, gui, linkedin, apple-health,
+  imessage when 0.1.7 was measured without their disables):
+  - `complexity` 15 -> 30, `max-lines-per-function` 120 -> 200, `max-params` 4 -> 6,
+    `max-depth` 4 -> 5: size limits now flag outliers instead of routine code.
+  - `import/no-unassigned-import` allows `@shcallaway/mcp-kit/telemetry/register` and
+    `/telemetry/standalone`: a preload whose purpose is its side effect (5 repos disabled it).
+  - `react/set-state-in-effect` off: flags fetch-on-mount, the normal pattern without a
+    query library (3 disables in x-mcp-server).
+  - `jsx-a11y/prefer-tag-over-role` off: design-system primitives set a role on a
+    polymorphic element by contract (7 disables in gui); other jsx-a11y rules stay.

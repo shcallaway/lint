@@ -1,6 +1,6 @@
 {
   "name": "@shcallaway/lint",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Shared lint, format and typecheck config and checker for shcallaway repos",
   "type": "module",
   "license": "MIT",
