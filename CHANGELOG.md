@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.6: basedpyright excludes node_modules; no Python source, no Python checks
+
+- Fix (0.3.5 regression): rebasing `include: ["."]` to the repo root made basedpyright scan
+  `node_modules`, so TS repos failed on bundled `.py` files (katex: 394 errors). The merged
+  pyright config now sets `exclude` (`**/node_modules`, `**/.venv`, `**/venv`, `**/__pycache__`,
+  `**/.git`, `**/dist`, `**/build`, plus every path the shared oxlint config ignores),
+  rebased to the repo root like `include`. This is a fix, not a loosening: Python repos are
+  type-checked exactly as before.
+- Fix: `check` and `fix` skip ruff and basedpyright when the repo has no Python source of its
+  own (no tracked or untracked-not-ignored `.py` outside ignored directories) instead of
+  running them on nothing. `verify` is unchanged.
+
 ## 0.3.5: Python S311 off, React incompatible-library off, basedpyright checks the repo
 
 - `ruff.toml` ignores `S311` (standard pseudo-random generators). It flags every use of

@@ -106,6 +106,11 @@ export function isPythonRepo(repo: Repo): boolean {
   );
 }
 
+/** True when the repo has Python source of its own (ignored dirs such as node_modules excluded). */
+export function hasPythonSource(repo: Repo): boolean {
+  return repo.match(PYTHON_RE).length > 0;
+}
+
 export function isNodeRepo(repo: Repo): boolean {
   return repo.has("package.json");
 }

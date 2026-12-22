@@ -1,4 +1,4 @@
-import { isNodeRepo, isPythonRepo, type Repo } from "../repo.js";
+import { hasPythonSource, isNodeRepo, type Repo } from "../repo.js";
 import { printFindings } from "../report.js";
 import { verify } from "../verify/index.js";
 import { checkNode } from "./node.js";
@@ -15,7 +15,7 @@ export function check(repo: Repo, options: CheckOptions): boolean {
   printFindings(findings);
   const outcomes: StepOutcome[] = [report("verify", findings.length === 0)];
   if (isNodeRepo(repo)) outcomes.push(...checkNode(repo));
-  if (isPythonRepo(repo)) outcomes.push(...checkPython(repo));
+  if (hasPythonSource(repo)) outcomes.push(...checkPython(repo));
   const failed = outcomes.filter((outcome) => !outcome.ok);
   process.stdout.write(
     failed.length === 0
