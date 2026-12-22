@@ -35,3 +35,18 @@ jobs:
           npm init -y > /dev/null
           npm install --silent --no-audit --no-fund "$GITHUB_WORKSPACE/$tarball"
           ./node_modules/.bin/shcallaway-lint --version
+
+  # Single required gate for the branch-protection ruleset (`main-pr-ci`): one
+  # check name, `checks / checks`, on every shcallaway repo. Skipped jobs pass.
+  gate:
+    name: checks / checks
+    if: always()
+    needs: [checks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any needed job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needed job results: $RESULTS"
+          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
