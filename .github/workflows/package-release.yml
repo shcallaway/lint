@@ -1,0 +1,175 @@
+# The ONE way every public shcallaway package is released: a GitHub Release with
+# `<name>-<version>.tgz` attached (plus any extra assets). No npm publish, no
+# GitHub Packages, no registry. Consumers pin the release tarball URL.
+#
+#   on:
+#     push:
+#       tags: ["v*.*.*"]
+#   jobs:
+#     release:
+#       uses: shcallaway/lint/.github/workflows/package-release.yml@<full-sha> # vX.Y.Z
+#       with: { runtime: node }       # or bun
+#       permissions: { contents: write }
+#
+# Steps: the tag must equal `v<package.json version>`; install from the lockfile;
+# `shcallaway-lint check`; build; `npm pack`; then `gh release create` with the
+# tarball and the notes from CHANGELOG.md (`## <version>`), else generated notes.
+# A version with a `-` (4.0.0-next.6) is marked as a prerelease. The Bun version is
+# read from the repo, as in checks.yml. See the lint README, "Releasing".
+name: Package release
+
+on:
+  workflow_call:
+    inputs:
+      runtime:
+        description: "node (npm) or bun"
+        type: string
+        default: node
+      node-version:
+        type: string
+        default: "24"
+      node-version-file:
+        description: "e.g. .node-version (takes precedence over node-version)"
+        type: string
+        default: ""
+      install:
+        description: "Install command (default: npm ci / bun install --frozen-lockfile)"
+        type: string
+        default: ""
+      check:
+        description: "Check command (default: the repo's installed shcallaway-lint check)"
+        type: string
+        default: ""
+      build:
+        description: "Build command (default: the package's `build` script, if it has one)"
+        type: string
+        default: ""
+      extra-build:
+        description: "Runs after `npm pack` (a prepack may wipe dist); produces the extra assets"
+        type: string
+        default: ""
+      extra-assets:
+        description: "Newline-separated paths attached to the release next to the tarball"
+        type: string
+        default: ""
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag must equal the package version
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = tag
+          test "v$(jq -er .version package.json)" = "$GITHUB_REF_NAME"
+
+      - name: Resolve the Bun version from the repo
+        id: bun
+        if: inputs.runtime == 'bun'
+        run: |
+          set -euo pipefail
+          v=""
+          if [ -f package.json ]; then
+            pm=$(jq -r '.packageManager // empty' package.json)
+            case "$pm" in bun@*) v="${pm#bun@}"; v="${v%%+*}" ;; esac
+          fi
+          if [ -z "$v" ] && [ -f .bun-version ]; then
+            v=$(tr -d '[:space:]' < .bun-version); v="${v#v}"
+          fi
+          if [ -z "$v" ]; then
+            v=$(git ls-remote --tags --refs https://github.com/oven-sh/bun 'refs/tags/bun-v1.*' \
+              | sed 's|.*refs/tags/bun-v||' | grep -E '^1\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          fi
+          test -n "$v"
+          echo "Bun $v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.runtime == 'bun'
+        with:
+          bun-version: ${{ steps.bun.outputs.version }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+          node-version-file: ${{ inputs.node-version-file }}
+
+      - name: Install dependencies (frozen lockfile)
+        env:
+          INSTALL: ${{ inputs.install }}
+          RUNTIME: ${{ inputs.runtime }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INSTALL" ]; then eval "$INSTALL"
+          elif [ "$RUNTIME" = bun ]; then bun install --frozen-lockfile
+          else npm ci; fi
+
+      - name: shcallaway-lint check
+        env:
+          CHECK: ${{ inputs.check }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CHECK" ]; then eval "$CHECK"; else ./node_modules/.bin/shcallaway-lint check; fi
+
+      - name: Build
+        env:
+          BUILD: ${{ inputs.build }}
+          RUNTIME: ${{ inputs.runtime }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BUILD" ]; then eval "$BUILD"
+          elif jq -e '.scripts.build' package.json > /dev/null; then
+            if [ "$RUNTIME" = bun ]; then bun run build; else npm run build; fi
+          fi
+
+      - name: Pack the release tarball
+        id: pack
+        run: |
+          set -euo pipefail
+          # Lifecycle output goes to stderr so it cannot corrupt the --json result.
+          asset=$(npm pack --json 2> /dev/stderr | jq -er '.[0].filename')
+          test -f "$asset"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Build the extra assets
+        if: inputs.extra-build != ''
+        env:
+          EXTRA_BUILD: ${{ inputs.extra-build }}
+        run: |
+          set -euo pipefail
+          eval "$EXTRA_BUILD"
+
+      - name: GitHub release with the tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ steps.pack.outputs.asset }}
+          EXTRA_ASSETS: ${{ inputs.extra-assets }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version package.json)
+          assets=("$ASSET")
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            test -f "$f"
+            assets+=("$f")
+          done <<< "$EXTRA_ASSETS"
+          args=(--verify-tag --title "$GITHUB_REF_NAME")
+          notes=$(mktemp)
+          if [ -f CHANGELOG.md ]; then
+            awk -v header="## $version" '
+              index($0, header) == 1 && ($0 == header || substr($0, length(header) + 1, 1) == ":" || substr($0, length(header) + 1, 1) == " ") { found=1; next }
+              /^## / && found { exit }
+              found { print }
+            ' CHANGELOG.md > "$notes"
+          fi
+          if grep -q '[^[:space:]]' "$notes"; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
+          case "$version" in *-*) args+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" "${args[@]}"
