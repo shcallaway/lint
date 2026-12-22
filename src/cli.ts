@@ -6,7 +6,7 @@ import { check } from "./check/index.js";
 import { fixNode } from "./check/node.js";
 import { fixPython } from "./check/python.js";
 import { ownVersion } from "./paths.js";
-import { isNodeRepo, isPythonRepo, openRepo } from "./repo.js";
+import { hasPythonSource, isNodeRepo, openRepo } from "./repo.js";
 import { printFindings } from "./report.js";
 import { verify } from "./verify/index.js";
 import { pinnedVersion } from "./verify/package.js";
@@ -88,7 +88,7 @@ function runAudit(args: Args): number {
 function runFix(args: Args): number {
   const repo = openRepo(args.cwd);
   const nodeStatus = isNodeRepo(repo) ? fixNode(repo) : 0;
-  const pythonStatus = isPythonRepo(repo) ? fixPython(repo) : 0;
+  const pythonStatus = hasPythonSource(repo) ? fixPython(repo) : 0;
   return Math.max(nodeStatus, pythonStatus);
 }
 

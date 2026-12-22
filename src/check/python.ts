@@ -4,12 +4,31 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import { run } from "../exec.js";
 import { isRecord, parseJsonc } from "../json.js";
-import { packagePath } from "../paths.js";
+import { ignorePatterns, packagePath } from "../paths.js";
 import type { Repo } from "../repo.js";
 import { pyrightOverrides } from "../verify/python.js";
 import { plainStep, type StepOutcome } from "./steps.js";
 
-const PATH_KEYS = ["include", "extraPaths", "stubPath", "venvPath"];
+const PATH_KEYS = ["include", "exclude", "extraPaths", "stubPath", "venvPath"];
+
+/** Always excluded from basedpyright, on top of the shared oxlint ignore list. */
+const PYRIGHT_EXCLUDES = [
+  "**/node_modules",
+  "**/.venv",
+  "**/venv",
+  "**/__pycache__",
+  "**/.git",
+  "**/dist",
+  "**/build",
+];
+
+/** The oxlint ignore list in pyright glob form (`dir/**` becomes `dir`). */
+function pyrightExcludes(): string[] {
+  const shared = ignorePatterns().map((pattern) =>
+    pattern.replace(/\/\*\*$/, ""),
+  );
+  return [...new Set([...PYRIGHT_EXCLUDES, ...shared])];
+}
 
 /** The merged config lives in a tmp dir, so relative paths must point at the repo. */
 function rebase(root: string, value: unknown): unknown {
@@ -47,6 +66,7 @@ function pyrightConfig(repo: Repo, dir: string): string {
   );
   const merged = rebasePaths(repo.root, {
     ...(isRecord(template) ? template : {}),
+    exclude: pyrightExcludes(),
     ...pyrightOverrides(repo),
   });
   const path = join(dir, "pyrightconfig.json");
