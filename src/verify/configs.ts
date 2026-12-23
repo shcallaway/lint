@@ -15,6 +15,8 @@ const KNIP_CONFIG_RE =
   /(?:^|\/)(?:knip\.jsonc?|\.knip\.jsonc?|knip\.config\.[cm]?[jt]s)$/;
 const STUB_EXTENDS_RE =
   /^(?:\.{1,2}\/)+node_modules\/@shcallaway\/lint\/oxlint\.json$/;
+const GUI_APP_EXTENDS_RE =
+  /^(?:\.{1,2}\/)+node_modules\/@shcallaway\/lint\/oxlint-gui-app\.json$/;
 const KNIP_FORBIDDEN_KEYS = [
   "ignore",
   "ignoreFiles",
@@ -49,12 +51,20 @@ function checkOxlintStub(repo: Repo, rel: string): Finding[] {
   const allowed = repo.isSelf
     ? target === "./oxlint.json"
     : STUB_EXTENDS_RE.test(target);
-  if (keys.length === 1 && extendsList.length === 1 && allowed) return [];
+  // An app on @shcallaway/gui may add the one shared no-styling config.
+  const extra = extendsList[1];
+  const extraAllowed =
+    extendsList.length === 1 ||
+    (extendsList.length === 2 &&
+      !repo.isSelf &&
+      extra !== undefined &&
+      GUI_APP_EXTENDS_RE.test(extra));
+  if (keys.length === 1 && extraAllowed && allowed) return [];
   return [
     finding(
       "oxlint-config",
       rel,
-      'must be exactly {"extends": ["./node_modules/@shcallaway/lint/oxlint.json"]}: no local rules, overrides, plugins or ignorePatterns',
+      'must be exactly {"extends": ["./node_modules/@shcallaway/lint/oxlint.json"]} (an app on @shcallaway/gui adds "./node_modules/@shcallaway/lint/oxlint-gui-app.json" as a second entry): no local rules, overrides, plugins or ignorePatterns',
     ),
   ];
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0: opt-in `oxlint-gui-app.json` (no className/style in gui apps)
+
+- New: `oxlint-gui-app.json`, two standard oxlint rules (`react/forbid-dom-props`, `react/forbid-component-props`, forbidding `className` and `style`). Opt-in: an app on `@shcallaway/gui` lists it as the second `extends` entry of the `.oxlintrc.json` stub; `verify` accepts that entry and nothing else. No change for repos that don't opt in.
+
 ## 0.4.0: remove the temporary tier C baseline option
 
 - Removed: `temporaryBaseline` in `lint-budget.json`. Every adopted repo is at a zero tier C

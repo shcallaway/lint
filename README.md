@@ -20,6 +20,7 @@ Design and rollout: Obsidian `Projects/Linting/Plan`.
 | File                              | Purpose                                                                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `oxlint.json`                     | syntax rules (categories correctness, suspicious, perf at error, plus the named rules); the only place ignore paths live       |
+| `oxlint-gui-app.json`             | opt-in for apps on `@shcallaway/gui`: bans `className` and `style` on every JSX element (`react/forbid-dom-props`, `react/forbid-component-props`); a second `extends` entry in the stub |
 | `oxlint-typed.json`               | type-aware rules, tier A (the 15 Sazabi picks) and tier B, chosen by name so an Oxlint upgrade cannot silently add more        |
 | `oxlint-typed-c.json`             | tier C rules (`no-unsafe-*`, `strict-boolean-expressions`, ...): not blocking, held to per-repo baselines that can only shrink |
 | `oxfmt.json`                      | Oxfmt options: 2 spaces, 80 columns, double quotes, trailing commas, semicolons, sorted imports                                |

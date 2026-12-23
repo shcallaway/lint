@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react"],
+  "rules": {
+    "react/forbid-dom-props": ["error", { "forbid": ["className", "style"] }],
+    "react/forbid-component-props": ["error", { "forbid": ["className", "style"] }]
+  }
+}
